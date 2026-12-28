@@ -1,5 +1,5 @@
 // Connects the screens, the drawing, the touch input and the match.
-import { HUMAN, NEUTRAL, TICK } from './config.js';
+import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { createInput } from './input.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
@@ -78,7 +78,7 @@ function offerResume() {
   const count = saved.match.players.length - 1;
   const level = saved.match.difficulty;
   $('saved-info').textContent =
-    `${mapById(saved.match.mapId).name}, ${level}, ${count} computer player${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
+    `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${level}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
   $('continue').onclick = () => enter(saved.match, saved.half);
 }
 
@@ -91,7 +91,7 @@ function finish() {
 }
 
 // Restart and Play again repeat the match on screen, whatever is picked on the start screen.
-const sameAgain = () => play({ mapId: match.mapId, opponents: match.players.length - 1, difficulty: match.difficulty });
+const sameAgain = () => play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, opponents: match.players.length - 1, difficulty: match.difficulty });
 $('play').onclick = () => play(readSettings());
 $('again').onclick = sameAgain;
 $('restart').onclick = sameAgain;
@@ -110,17 +110,29 @@ function setHalf(value) {
 const SETTINGS_KEY = 'outposts.settings';
 const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
 function readSettings() {
-  const settings = { mapId: chosen('map').value, opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value };
+  const settings = {
+    mapId: chosen('map').value, mode: chosen('mode').value, boost: chosen('boost').value,
+    opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value,
+  };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage is optional */ }
   return settings;
 }
-$('maps').replaceChildren(...MAPS.map(({ id, name }) => {
+const fill = (box, group, options) => $(box).replaceChildren(...options.map(({ id, name }) => {
   const label = document.createElement('label');
-  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'map', value: id });
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: group, value: id });
   const text = Object.assign(document.createElement('span'), { textContent: name });
   label.append(input, text);
   return label;
 }));
+const listOf = (table) => Object.entries(table).map(([id, { name }]) => ({ id, name }));
+fill('maps', 'map', MAPS);
+fill('mode', 'mode', listOf(MODES));
+fill('boost', 'boost', listOf(BOOSTS));
+function explain() {
+  $('mode-text').textContent = MODES[chosen('mode').value].text;
+  $('boost-text').textContent = BOOSTS[chosen('boost').value].text;
+}
+$('mode').onchange = $('boost').onchange = explain;
 function restoreSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {}; } catch { /* use the defaults */ }
@@ -131,6 +143,9 @@ function restoreSettings() {
   pick('map', saved.mapId, MAPS[0].id);
   pick('opponents', saved.opponents, '1');
   pick('difficulty', saved.difficulty, 'easy');
+  pick('mode', saved.mode, 'standard');
+  pick('boost', saved.boost, 'nolimit');
+  explain();
 }
 
 // ---------- top bar ----------

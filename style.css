@@ -73,15 +73,18 @@ h1 { font-size: 46px; line-height: 1.1; font-weight: 700; }
 h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .lead { color: var(--quiet); margin-bottom: 14px; text-wrap: pretty; }
 .saved { display: grid; gap: 10px; margin-bottom: 14px; }
-fieldset { border: 0; padding: 0; margin-bottom: 10px; min-width: 0; }
-legend { padding: 0 0 8px; font-weight: 600; }
+#saved-info { font-size: 15px; }
+.setting { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
+.setting.wide { grid-template-columns: 1fr; gap: 6px; }
+.label { font-weight: 600; }
+.hint { margin: -8px 0 0 86px; color: var(--quiet); font-size: 14px; }
 .choice { display: flex; gap: 8px; }
 .choice label { flex: 1; position: relative; cursor: pointer; }
 .choice input { position: absolute; inset: 0; opacity: 0; }
 .choice span {
   display: grid;
   place-items: center;
-  height: 50px;
+  height: 46px;
   border-radius: 14px;
   background: var(--panel);
   color: var(--quiet);
@@ -97,13 +100,13 @@ legend { padding: 0 0 8px; font-weight: 600; }
 @media (max-height: 740px) {
   .screen { gap: 8px; }
   h1 { font-size: 32px; }
-  #start { gap: 4px; padding-top: 12px; padding-bottom: 12px; }
+  #start { padding-top: 12px; padding-bottom: 12px; }
   #howto:has(+ .saved:not([hidden])) { display: none; }
-  #start fieldset { margin-bottom: 4px; }
+  #start { gap: 7px; }
+  .hint { margin-top: -4px; font-size: 13px; }
   .lead { margin-bottom: 6px; }
   .saved { margin-bottom: 6px; gap: 6px; }
-  legend { padding-bottom: 4px; }
-  .choice span { height: 44px; }
+  .choice span { height: 40px; }
   #start button { min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .power i { transition: none; } }

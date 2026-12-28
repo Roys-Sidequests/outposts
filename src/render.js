@@ -10,6 +10,7 @@ const INK = '#0d121a';
 const TEXT = '#eef2f7';
 const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
 const colorOf = (owner) => (owner === NEUTRAL ? NEUTRAL_COLOR : PLAYER_COLORS[owner]);
+const ARROWS = { deep: 1, steady: 2, fast: 3 };
 const PULSE = 0.55; // seconds a capture pulse lasts
 
 export function createRenderer(canvas) {
@@ -74,10 +75,17 @@ export function createRenderer(canvas) {
     ctx.arc(x, y, r, 0, Math.PI * 2);
   }
 
-  function number(value, x, y, size, color) {
+  /** `edge` surrounds the text, so it stays readable where it sticks out of a small place. */
+  function number(value, x, y, size, color, edge) {
     ctx.font = `700 ${size}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
+    if (edge) {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = edge;
+      ctx.strokeText(value, x, y + size * 0.355);
+    }
     ctx.fillStyle = color;
     ctx.fillText(value, x, y + size * 0.355);
   }
@@ -144,13 +152,37 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** Name, troops, and below them how fast the place grows (one to three arrows) and its limit. */
   function drawNumber(region, short) {
     const text = troopsIn(region);
     const color = region.owner === NEUTRAL ? TEXT : INK;
-    const size = Math.max(16, Math.min(28, region.r)) * (text > 99 ? 0.8 : 1);
-    const named = region.r >= 19;
-    number(text, region.x, region.y + (named ? size * 0.22 : 0), size, color);
-    if (named) number(short, region.x, region.y - size * 0.62, 10, color);
+    const edge = colorOf(region.owner);
+    const size = Math.max(16, Math.min(26, region.r)) * (text > 999 ? 0.68 : text > 99 ? 0.8 : 1);
+    const named = region.r >= 21;
+    const y = region.y + (named ? 1 : -4);
+    number(text, region.x, y, size, color, edge);
+    if (named) number(short, region.x, y - size * 0.5 - 6, 10, color, edge);
+    drawTraits(region, y + size * 0.36 + 7, color, edge);
+  }
+
+  function drawTraits(region, y, color, edge) {
+    const arrows = ARROWS[region.kind];
+    ctx.font = `700 10px ${FONT}`;
+    const textWidth = ctx.measureText(region.cap).width;
+    let x = region.x - (arrows * 5 + 2 + textWidth) / 2;
+    ctx.beginPath();
+    for (let i = 0; i < arrows; i++, x += 5) {
+      ctx.moveTo(x, y + 3);
+      ctx.lineTo(x + 2.2, y - 3);
+      ctx.lineTo(x + 4.4, y + 3);
+      ctx.closePath();
+    }
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fill();
+    number(region.cap, x + 2 + textWidth / 2, y, 10, color, edge);
   }
 
   /** Each row of a march is a line of soldiers side by side, at most 4, so big armies stay narrow; the count of those on the road walks in front. */
@@ -178,7 +210,7 @@ export function createRenderer(canvas) {
     for (const { group, total } of fronts.values()) {
       const x = group.x + group.dx * 15;
       const y = group.y + group.dy * 15;
-      const width = total > 99 ? 30 : total > 9 ? 23 : 17;
+      const width = total > 999 ? 38 : total > 99 ? 30 : total > 9 ? 23 : 17;
       ctx.beginPath();
       ctx.roundRect(x - width / 2, y - 9, width, 18, 9);
       ctx.fillStyle = INK;

@@ -35,36 +35,47 @@
 
     <section id="start" class="screen" aria-label="Start">
       <h1>Outposts</h1>
-      <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across the middle of several to send them together.</p>
+      <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across several to send them together.</p>
       <div id="saved" class="saved" hidden>
         <p id="saved-info"></p>
         <button id="continue" class="primary" type="button">Resume match</button>
       </div>
-      <fieldset>
-        <legend>Map</legend>
+      <div class="setting wide" role="radiogroup" aria-labelledby="map-label">
+        <span class="label" id="map-label">Map</span>
         <div class="choice" id="maps"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Computer players</legend>
+      </div>
+      <div class="setting" role="radiogroup" aria-labelledby="opponents-label">
+        <span class="label" id="opponents-label">Rivals</span>
         <div class="choice" id="opponents">
           <label><input type="radio" name="opponents" value="1"><span>1</span></label>
           <label><input type="radio" name="opponents" value="2"><span>2</span></label>
           <label><input type="radio" name="opponents" value="3"><span>3</span></label>
         </div>
-      </fieldset>
-      <fieldset>
-        <legend>Difficulty</legend>
+      </div>
+      <div class="setting" role="radiogroup" aria-labelledby="difficulty-label">
+        <span class="label" id="difficulty-label">Difficulty</span>
         <div class="choice" id="difficulty">
           <label><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
           <label><input type="radio" name="difficulty" value="normal"><span>Normal</span></label>
           <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
         </div>
-      </fieldset>
+      </div>
+      <div class="setting" role="radiogroup" aria-labelledby="mode-label">
+        <span class="label" id="mode-label">Length</span>
+        <div class="choice" id="mode"></div>
+      </div>
+      <p class="hint" id="mode-text"></p>
+      <div class="setting" role="radiogroup" aria-labelledby="boost-label">
+        <span class="label" id="boost-label">Boost</span>
+        <div class="choice" id="boost"></div>
+      </div>
+      <p class="hint" id="boost-text"></p>
       <button id="play" class="primary" type="button">Play</button>
     </section>
 
     <section id="paused" class="screen veil" aria-label="Paused" hidden>
       <h2>Paused</h2>
+      <p class="lead">Under each troop number: more arrows mean faster growth, and the small number is the limit. Growth slows down past half the limit.</p>
       <button id="resume" class="primary" type="button">Resume</button>
       <button id="restart" type="button">Restart</button>
       <button id="quit" type="button">Quit</button>

@@ -35,8 +35,8 @@ export const SIZES = {
 // How long a match should take. `unit` tells the computer players how big "a few troops" is here,
 // and `pace` lets them take more time to think when everything grows more slowly.
 export const MODES = {
-  standard: { name: 'Standard', start: 10, rate: 1, cap: 1, neutral: 1, unit: 1, settle: 50, pace: 1 },
-  extended: { name: 'Extended', start: 150, rate: 2, cap: 5, neutral: 18, unit: 11, settle: 150, pace: 1.5 },
+  standard: { name: 'Standard', text: 'About 2 to 4 minutes.', start: 10, rate: 1, cap: 1, neutral: 1, unit: 1, settle: 50, pace: 1 },
+  extended: { name: 'Extended', text: 'About 5 minutes, with bigger armies.', start: 150, rate: 2, cap: 5, neutral: 18, unit: 11, settle: 150, pace: 1.5 },
 };
 
 // One boost per player per match. Later ones (Rampart, Forced March, Bombard, War Drums) join this list.
