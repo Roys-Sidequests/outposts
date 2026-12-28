@@ -84,6 +84,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .bombard:disabled { opacity: .4; }
 .tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 #saved-info { font-size: 15px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }
 .music[aria-pressed=false] { color: var(--quiet); }

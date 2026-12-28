@@ -1,5 +1,5 @@
 // The theme, written down as plain data: which notes sound on which step. An original tune in D minor.
-// Time is counted in steps of a sixteenth note; a bar has 16 of them. music.js turns this into sound.
+// Time is counted in steps of a sixteenth note; a bar has 16 of them. sound.js turns this into sound.
 export const STEP = 60 / 92 / 4; // seconds: 92 beats a minute
 export const BARS = 16;
 

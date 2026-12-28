@@ -4,15 +4,15 @@ import { createInput } from './input.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
 import { advance, drawBoosts, newMatch } from './match.js';
-import { createMusic } from './music.js';
 import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
 import { applyCommand } from './rules.js';
 import { clearMatch, loadMatch, saveMatch } from './save.js';
+import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('board');
 const renderer = createRenderer(canvas);
-const music = createMusic();
+const sound = createSound();
 
 let match = null;
 let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
@@ -26,11 +26,11 @@ const input = createInput(canvas, {
   toMap: renderer.toMap,
   getMatch: () => match,
   isActive: () => screen === 'game' && match.status === 'playing',
-  onSend: (from, to) => renderer.notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half }), match),
+  onSend: (from, to) => notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half })),
   isAiming: () => aiming,
   onShot(to) {
     const events = to === null ? [] : applyCommand(match, { type: 'bombard', owner: HUMAN, to });
-    renderer.notice(events, match);
+    notice(events);
     if (events.length || to === null || match.regions[to].owner === HUMAN) aim(false); // a tap elsewhere calls it off
   },
 });
@@ -52,7 +52,7 @@ function show(name) {
   screen = name;
   for (const id of ['start', 'paused', 'end']) $(id).hidden = id !== name;
   $('game').inert = name !== 'game';
-  music.setLively(name === 'game');
+  sound.setLively(name === 'game');
   if (name !== 'game') input.cancel();
   if (match) aim(false);
   if (name === 'start') offerResume();
@@ -150,12 +150,22 @@ function listBoosts(box, boosts) {
   }));
 }
 
-// ---------- music ----------
-function showMusic() {
-  for (const button of document.querySelectorAll('.music')) button.setAttribute('aria-pressed', music.on);
+// ---------- sound ----------
+/** Show and sound what just happened. Rivals fighting each other stay silent. */
+function notice(events) {
+  renderer.notice(events, match);
+  for (const e of events) {
+    if (e.type === 'captured' && e.owner === HUMAN) sound.effect('capture');
+    else if (e.type === 'captured' && e.previous === HUMAN) sound.effect('lost');
+    else if (e.type === 'bombarded') sound.effect('bombard');
+    else if (e.type === 'ended') sound.effect(e.status === 'won' ? 'won' : 'lost_match');
+  }
 }
-for (const button of document.querySelectorAll('.music')) button.onclick = () => { music.toggle(); showMusic(); };
-showMusic();
+function showSound() {
+  for (const button of document.querySelectorAll('.music')) button.setAttribute('aria-pressed', sound.on[button.dataset.sound]);
+}
+for (const button of document.querySelectorAll('.music')) button.onclick = () => { sound.toggle(button.dataset.sound); showSound(); };
+showSound();
 
 // ---------- settings ----------
 const SETTINGS_KEY = 'outposts.settings';
@@ -232,7 +242,7 @@ function frame(now) {
     while (owed >= TICK && match.status === 'playing') {
       owed -= TICK;
       const events = advance(match, TICK);
-      if (events.length) renderer.notice(events, match);
+      if (events.length) notice(events);
     }
     if (match.status !== 'playing') finish();
     else if (match.time - savedAt >= SAVE_EVERY) save();
@@ -257,4 +267,4 @@ requestAnimationFrame(frame);
 try { navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch { /* not allowed in some previews */ }
 
 // For automated checks on a developer's own machine only.
-if (location.hostname === 'localhost') window.outposts = { get match() { return match; }, renderer, music };
+if (location.hostname === 'localhost') window.outposts = { get match() { return match; }, renderer, sound };
