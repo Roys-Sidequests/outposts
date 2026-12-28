@@ -1,0 +1,193 @@
+// Connects the screens, the drawing, the touch input and the match.
+import { HUMAN, NEUTRAL, TICK } from './config.js';
+import { createInput } from './input.js';
+import { mapById } from './map.js';
+import { MAPS } from './maps.js';
+import { advance, newMatch } from './match.js';
+import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
+import { applyCommand } from './rules.js';
+import { clearMatch, loadMatch, saveMatch } from './save.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('board');
+const renderer = createRenderer(canvas);
+
+let match = null;
+let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
+let half = false;
+let lastFrame = 0;
+let owed = 0; // time not yet simulated
+let endTimer = 0;
+
+const input = createInput(canvas, {
+  toMap: renderer.toMap,
+  getMatch: () => match,
+  isActive: () => screen === 'game' && match.status === 'playing',
+  onSend: (from, to) => renderer.notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half }), match),
+});
+
+// ---------- screens ----------
+function show(name) {
+  screen = name;
+  for (const id of ['start', 'paused', 'end']) $(id).hidden = id !== name;
+  $('game').inert = name !== 'game';
+  if (name !== 'game') input.cancel();
+  if (name === 'start') offerResume();
+}
+
+function play(settings) {
+  enter(newMatch(settings), false);
+}
+
+/** Start playing a match, new or resumed. */
+function enter(nextMatch, nextHalf) {
+  clearTimeout(endTimer);
+  match = nextMatch;
+  renderer.reset();
+  setHalf(nextHalf);
+  buildPowerBar();
+  updateHud();
+  owed = 0;
+  show('game');
+  save();
+}
+
+function pause() {
+  if (screen !== 'game' || match.status !== 'playing') return;
+  show('paused');
+  save();
+}
+
+// ---------- saving ----------
+// Saved on every pause and every few seconds while playing, because iOS may close an app
+// without any warning. Forgotten as soon as the match is over or the player quits.
+const SAVE_EVERY = 2; // seconds of match time
+let savedAt = 0;
+function save() {
+  if (match.status !== 'playing') return;
+  saveMatch(match, half);
+  savedAt = match.time;
+}
+
+function offerResume() {
+  const saved = loadMatch();
+  $('saved').hidden = !saved;
+  $('play').textContent = saved ? 'New match' : 'Play';
+  $('play').classList.toggle('primary', !saved);
+  if (!saved) return;
+  const count = saved.match.players.length - 1;
+  const level = saved.match.difficulty;
+  $('saved-info').textContent =
+    `${mapById(saved.match.mapId).name}, ${level}, ${count} computer player${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
+  $('continue').onclick = () => enter(saved.match, saved.half);
+}
+
+function finish() {
+  clearMatch();
+  $('result').textContent = match.status === 'won' ? 'You won' : 'You lost';
+  $('summary').textContent = `Match time ${clockText(match.time)}`;
+  // Leave a moment to see the last capture.
+  endTimer = setTimeout(() => show('end'), 900);
+}
+
+// Restart and Play again repeat the match on screen, whatever is picked on the start screen.
+const sameAgain = () => play({ mapId: match.mapId, opponents: match.players.length - 1, difficulty: match.difficulty });
+$('play').onclick = () => play(readSettings());
+$('again').onclick = sameAgain;
+$('restart').onclick = sameAgain;
+$('resume').onclick = () => show('game');
+$('pause').onclick = pause;
+$('quit').onclick = $('home').onclick = () => { match = null; clearMatch(); show('start'); };
+$('amount').onclick = () => setHalf(!half);
+
+function setHalf(value) {
+  half = value;
+  $('amount').setAttribute('aria-label', `Troops to send: ${half ? 'half' : 'all'}`);
+  for (const span of $('amount').children) span.classList.toggle('on', (span.dataset.amount === 'half') === half);
+}
+
+// ---------- settings ----------
+const SETTINGS_KEY = 'outposts.settings';
+const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
+function readSettings() {
+  const settings = { mapId: chosen('map').value, opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value };
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage is optional */ }
+  return settings;
+}
+$('maps').replaceChildren(...MAPS.map(({ id, name }) => {
+  const label = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'map', value: id });
+  const text = Object.assign(document.createElement('span'), { textContent: name });
+  label.append(input, text);
+  return label;
+}));
+function restoreSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {}; } catch { /* use the defaults */ }
+  const pick = (name, value, fallback) => {
+    const radios = [...document.querySelectorAll(`input[name=${name}]`)];
+    (radios.find((r) => r.value === String(value)) ?? radios.find((r) => r.value === fallback)).checked = true;
+  };
+  pick('map', saved.mapId, MAPS[0].id);
+  pick('opponents', saved.opponents, '1');
+  pick('difficulty', saved.difficulty, 'easy');
+}
+
+// ---------- top bar ----------
+const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function buildPowerBar() {
+  $('power').replaceChildren(...[...match.players.keys(), NEUTRAL].map((owner) => {
+    const part = document.createElement('i');
+    part.dataset.owner = owner;
+    part.style.background = owner === NEUTRAL ? NEUTRAL_COLOR : PLAYER_COLORS[owner];
+    return part;
+  }));
+}
+function updateHud() {
+  $('clock').textContent = clockText(match.time);
+  for (const part of $('power').children) {
+    const owner = Number(part.dataset.owner);
+    const held = match.regions.filter((r) => r.owner === owner).length;
+    part.style.flexGrow = held;
+    part.style.display = held ? '' : 'none';
+  }
+}
+
+// ---------- loop ----------
+let hudTime = -1;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); // after a hiccup, slow down instead of jumping
+  lastFrame = now;
+  if (!match) return;
+  if (screen === 'game' && match.status === 'playing') {
+    owed += dt;
+    while (owed >= TICK && match.status === 'playing') {
+      owed -= TICK;
+      const events = advance(match, TICK);
+      if (events.length) renderer.notice(events, match);
+    }
+    if (match.status !== 'playing') finish();
+    else if (match.time - savedAt >= SAVE_EVERY) save();
+    if (Math.floor(match.time * 4) !== hudTime || match.status !== 'playing') {
+      hudTime = Math.floor(match.time * 4);
+      updateHud();
+    }
+  }
+  renderer.draw(match, input.current(), screen === 'paused' ? 0 : dt);
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+window.addEventListener('pagehide', pause);
+matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)')
+  .addEventListener('change', (e) => { if (e.matches) pause(); });
+
+restoreSettings();
+show('start');
+requestAnimationFrame(frame);
+
+// Keep a copy on the phone for playing without internet.
+try { navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch { /* not allowed in some previews */ }
+
+// For automated checks on a developer's own machine only.
+if (location.hostname === 'localhost') window.outposts = { get match() { return match; }, renderer };

@@ -1,0 +1,62 @@
+// Saves the current match so it can be resumed after the app was closed.
+// A match is plain data, so saving is just JSON. Loading trusts nothing: anything that does not look
+// like a playable match is thrown away rather than risking a broken game.
+import { AI_LEVELS, HUMAN, NEUTRAL, SIZES } from './config.js';
+import { mapById } from './map.js';
+import { isAlive, STATE_VERSION } from './rules.js';
+
+const KEY = 'outposts.match';
+
+export const pack = (match, half) => JSON.stringify({ match, half });
+
+/** Returns { match, half }, or null when the text is not a match that can be carried on. */
+export function unpack(text) {
+  try {
+    const { match, half } = JSON.parse(text);
+    return playable(match) ? { match, half: half === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+const number = Number.isFinite;
+const atLeast = (min, ...values) => values.every((v) => number(v) && v >= min);
+
+function playable(m) {
+  if (m.version !== STATE_VERSION || m.status !== 'playing') return false;
+  if (!atLeast(0, m.time) || !atLeast(1, m.width, m.height, m.nextGroupId, m.nextMarchId) || !Number.isInteger(m.seed)) return false;
+  if (!Object.hasOwn(AI_LEVELS, m.difficulty)) return false;
+  const { players, regions, groups } = m;
+  if (players.length < 2 || players.length > 4) return false;
+  if (!players.every((p, i) => number(p.nextThink) && (i === HUMAN ? p.level === null : Object.hasOwn(AI_LEVELS, p.level)))) return false;
+  const isPlayer = (owner) => Number.isInteger(owner) && owner >= 0 && owner < players.length;
+  const isRegion = (id) => Number.isInteger(id) && id >= 0 && id < regions.length;
+  return (
+    regions.length === mapById(m.mapId)?.regions.length &&
+    regions.every((r, i) => r.id === i && number(r.x) && number(r.y) && atLeast(1, r.r) && atLeast(0, r.troops) &&
+      Object.hasOwn(SIZES, r.size) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
+    groups.every((g) => isPlayer(g.owner) && isRegion(g.from) && isRegion(g.to) && Number.isInteger(g.count) &&
+      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march)) &&
+    isAlive(m, HUMAN) &&
+    players.some((_, i) => i !== HUMAN && isAlive(m, i))
+  );
+}
+
+// Storage can be full or switched off (private browsing). The game must simply carry on without it.
+export function saveMatch(match, half) {
+  try { localStorage.setItem(KEY, pack(match, half)); } catch { /* no saving here */ }
+}
+export function loadMatch() {
+  try {
+    const text = localStorage.getItem(KEY);
+    if (text === null) return null;
+    const saved = unpack(text);
+    if (!saved) clearMatch();
+    return saved;
+  } catch {
+    return null;
+  }
+}
+export function clearMatch() {
+  try { localStorage.removeItem(KEY); } catch { /* nothing was saved */ }
+}

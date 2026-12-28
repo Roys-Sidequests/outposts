@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { advance, newMatch } from '../src/match.js';
+import { pack, unpack } from '../src/save.js';
+
+const midMatch = (difficulty = 'hard', seconds = 20) => {
+  const match = newMatch({ opponents: 3, difficulty, seed: 42 });
+  for (let i = 0; i < seconds * 60 && match.status === 'playing'; i++) advance(match, 1 / 60);
+  return match;
+};
+
+test('a saved match comes back exactly, with troops on the march and the Half/All choice', () => {
+  const match = midMatch();
+  while (!match.groups.length) advance(match, 1 / 60);
+  assert.deepEqual(unpack(pack(match, true)), { match, half: true });
+  assert.equal(unpack(pack(match, false)).half, false);
+});
+
+for (const difficulty of ['easy', 'normal', 'hard']) {
+  test(`a resumed ${difficulty} match plays on just as if it had never been closed`, () => {
+    const match = midMatch(difficulty);
+    const { match: resumed } = unpack(pack(match, false));
+    for (let i = 0; i < 20 * 60; i++) {
+      advance(match, 1 / 60);
+      advance(resumed, 1 / 60);
+    }
+    assert.deepEqual(resumed, match);
+  });
+}
+
+test('a finished match is not offered again', () => {
+  assert.equal(unpack(pack({ ...midMatch(), status: 'won' }, false)), null);
+});
+
+test('damaged or outdated saves are refused instead of crashing', () => {
+  for (const text of ['', 'null', '{}', '[]', '7', '{"match":null}', '{"match":{}}', pack(midMatch(), false).slice(0, -40)]) {
+    assert.equal(unpack(text), null, text.slice(0, 30));
+  }
+  const spoil = (change) => {
+    const match = midMatch();
+    while (!match.groups.length) advance(match, 1 / 60);
+    change(match);
+    assert.equal(unpack(pack(match, false)), null, String(change));
+  };
+  spoil((m) => { m.version = 0; });
+  spoil((m) => { m.mapId = 'atlantis'; });
+  spoil((m) => { m.groups[0].wait = null; });
+  spoil((m) => { m.time = NaN; });
+  spoil((m) => { m.seed = null; });
+  spoil((m) => { m.regions[2].troops = null; });
+  spoil((m) => { m.regions[2].troops = '12'; });
+  spoil((m) => { m.regions[2].owner = 9; });
+  spoil((m) => { m.regions[2].size = 'huge'; });
+  spoil((m) => { m.regions.pop(); m.groups[0].to = m.regions.length; });
+  spoil((m) => { m.groups[0].count = 0; });
+  spoil((m) => { m.players[1].level = 'toString'; });
+  spoil((m) => { m.players.length = 1; });
+  spoil((m) => { m.regions.forEach((r) => { r.owner = 1; }); m.groups = []; });
+});

@@ -1,0 +1,133 @@
+// Turns public-domain borders (US Census, Natural Earth) into game maps, written to src/maps.js.
+// Small places are gently inflated, the way a cartogram does it, so that even Rhode Island fits a thumb.
+// Needs, in any folder given as the first argument:
+//   npm i us-atlas@3 world-atlas@2 topojson-client topojson-simplify polylabel
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const from = resolve(process.argv[2] ?? '.');
+const require = createRequire(from + '/package.json');
+const { mergeArcs, feature } = require('topojson-client');
+const { presimplify, simplify } = require('topojson-simplify');
+const polylabelModule = await import(require.resolve('polylabel'));
+const polylabel = polylabelModule.default.default ?? polylabelModule.default;
+const load = (path) => JSON.parse(readFileSync(`${from}/node_modules/${path}`));
+
+const US = 'us-atlas/states-10m.json';
+const WORLD = 'world-atlas/countries-50m.json';
+const list = (text) => Object.fromEntries(text.split(',').map((s) => s.trim().split('=')));
+const MAPS = [
+  { id: 'east', name: 'East Coast', source: US, key: 'states', tilt: 9, even: 0.4, detail: 0.0012, merge: { Maryland: ['District of Columbia'] },
+    places: list('Maine=ME,New Hampshire=NH,Vermont=VT,Massachusetts=MA,Rhode Island=RI,Connecticut=CT,New York=NY,New Jersey=NJ,Pennsylvania=PA,Delaware=DE,Maryland=MD,Virginia=VA,West Virginia=WV,North Carolina=NC,South Carolina=SC,Georgia=GA,Florida=FL') },
+  { id: 'heartland', name: 'Heartland', source: US, key: 'states', even: 0.8, detail: 0.0012,
+    places: list('Minnesota=MN,Wisconsin=WI,Michigan=MI,Iowa=IA,Illinois=IL,Indiana=IN,Ohio=OH,Missouri=MO,Kentucky=KY,Tennessee=TN,Arkansas=AR,Louisiana=LA,Mississippi=MS,Alabama=AL') },
+  { id: 'samerica', name: 'S. America', source: WORLD, key: 'countries', even: 0.68, detail: 0.06,
+    places: list('Venezuela=VE,Colombia=CO,Ecuador=EC,Peru=PE,Bolivia=BO,Chile=CL,Argentina=AR,Uruguay=UY,Paraguay=PY,Brazil=BR,Guyana=GY,Suriname=SR') },
+];
+const WIDTH = 400;
+const MARGIN = 7;
+
+const ringArea = (ring) => ring.reduce((sum, [x, y], i) => {
+  const [a, b] = ring[(i + 1) % ring.length];
+  return sum + (x * b - a * y) / 2;
+}, 0);
+function centroid(ring) {
+  let [cx, cy] = [0, 0];
+  ring.forEach(([x, y], i) => {
+    const [a, b] = ring[(i + 1) % ring.length];
+    const k = x * b - a * y;
+    cx += (x + a) * k;
+    cy += (y + b) * k;
+  });
+  const area = ringArea(ring);
+  return [cx / (6 * area), cy / (6 * area)];
+}
+
+function build({ id, name, source, key, places, even, detail, tilt = 0, merge = {} }) {
+  let topo = load(source);
+  const all = topo.objects[key].geometries;
+  const wanted = Object.keys(places).map((place) => {
+    const parts = [place, ...(merge[place] ?? [])].map((n) => all.find((g) => g.properties.name === n));
+    if (parts.includes(undefined)) throw new Error(`No outline for ${place}`);
+    return { ...mergeArcs(topo, parts), properties: { name: place } };
+  });
+  topo.objects = { map: { type: 'GeometryCollection', geometries: wanted } };
+  topo = simplify(presimplify(topo), detail);
+
+  // Shared borders must move together, so every point exists once.
+  const points = new Map();
+  const point = ([lon, lat]) => {
+    const k = `${lon.toFixed(5)},${lat.toFixed(5)}`;
+    if (!points.has(k)) points.set(k, [lon, (-180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))]);
+    return points.get(k);
+  };
+  let shapes = feature(topo, topo.objects.map).features.map((f) => {
+    const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    const rings = polygons.map((p) => p[0].slice(0, -1).map(point)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)));
+    return { name: f.properties.name, short: places[f.properties.name], rings };
+  });
+  // Drop specks of island, keep the ones that make a place recognisable.
+  const biggest = Math.max(...shapes.map((s) => Math.abs(ringArea(s.rings[0]))));
+  shapes = shapes.map((s) => ({ ...s, rings: s.rings.filter((r, i) => i === 0 || Math.abs(ringArea(r)) > biggest * 0.008) }));
+  const used = [...new Set(shapes.flatMap((s) => s.rings.flat()))];
+
+  // Rubber-sheet cartogram (Dougenik, Chrisman and Niemeyer, 1985).
+  const areas = () => shapes.map((s) => Math.abs(ringArea(s.rings[0])));
+  const wantedShare = areas().map((a) => a ** even);
+  const totalShare = wantedShare.reduce((a, b) => a + b, 0);
+  for (let round = 0; round < 40; round++) {
+    const now = areas();
+    const total = now.reduce((a, b) => a + b, 0);
+    const forces = shapes.map((s, i) => {
+      const goal = (wantedShare[i] / totalShare) * total;
+      return { c: centroid(s.rings[0]), radius: Math.sqrt(now[i] / Math.PI), mass: Math.sqrt(goal / Math.PI) - Math.sqrt(now[i] / Math.PI),
+        error: Math.max(goal, now[i]) / Math.min(goal, now[i]) };
+    });
+    const soften = 0.5 / (1 + forces.reduce((sum, f) => sum + f.error, 0) / forces.length);
+    const moves = used.map(([x, y]) => {
+      let [mx, my] = [0, 0];
+      for (const { c, radius, mass } of forces) {
+        const d = Math.hypot(x - c[0], y - c[1]) || 1e-9;
+        const push = d > radius ? (mass * radius) / d : mass * (d / radius) ** 2 * (4 - (3 * d) / radius);
+        mx += (push * (x - c[0])) / d;
+        my += (push * (y - c[1])) / d;
+      }
+      return [mx * soften, my * soften];
+    });
+    used.forEach((p, i) => { p[0] += moves[i][0]; p[1] += moves[i][1]; });
+  }
+
+  // A long coast that runs diagonally is turned a little, to fill a tall phone screen.
+  const [sin, cos] = [Math.sin((-tilt * Math.PI) / 180), Math.cos((-tilt * Math.PI) / 180)];
+  for (const p of used) [p[0], p[1]] = [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos];
+
+  const xs = used.map((p) => p[0]);
+  const ys = used.map((p) => p[1]);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const scale = (WIDTH - 2 * MARGIN) / (Math.max(...xs) - left);
+  const place = ([x, y]) => [(x - left) * scale + MARGIN, (y - top) * scale + MARGIN];
+  const height = Math.ceil((Math.max(...ys) - top) * scale + 2 * MARGIN);
+  const round = (n) => Math.round(n * 10) / 10;
+
+  const regions = shapes.map((s) => {
+    const rings = s.rings.map((r) => r.map(place));
+    const label = polylabel([rings[0]], 0.2);
+    return { name: s.name, short: s.short, x: round(label[0]), y: round(label[1]), room: round(label.distance),
+      area: Math.round(Math.abs(ringArea(rings[0]))), rings: rings.map((r) => r.flat().map(round)) };
+  });
+  // A third of the places is small, a third medium, a third large.
+  const order = [...regions].sort((a, b) => a.area - b.area);
+  for (const r of regions) {
+    r.size = ['small', 'medium', 'large'][Math.floor((order.indexOf(r) / order.length) * 3)];
+    delete r.area;
+  }
+  console.log(name, `400x${height}`, regions.length, 'places;', regions.map((r) => `${r.short} ${r.room}`).join(', '));
+  return { id, name, width: WIDTH, height, regions };
+}
+
+const maps = MAPS.map(build);
+writeFileSync(new URL('../src/maps.js', import.meta.url),
+  '// Made by tools/build-maps.mjs. Do not edit by hand.\n' +
+  '// Borders: US Census Bureau and Natural Earth, public domain, via us-atlas and world-atlas (ISC licence).\n' +
+  `export const MAPS = [\n${maps.map(({ regions, ...m }) => `  { ...${JSON.stringify(m)}, regions: [\n${regions.map((r) => `    ${JSON.stringify(r)},`).join('\n')}\n  ] },`).join('\n')}\n];\n`);

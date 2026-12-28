@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Outposts</title>
+  <meta name="claude:search" content="Outposts is a one-thumb real-time conquest game for phones. Players drag across real maps, such as the US East Coast, to march rows of troops into neighboring states and capture them all from computer players. Flat, brightly colored territories on a dark background. Strategy game, territory map game.">
+  <meta name="theme-color" content="#11161f">
+  <meta name="description" content="A quick conquest game for one thumb.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Outposts">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <section id="game" aria-label="Match" inert>
+      <header class="top">
+        <div id="power" class="power" aria-hidden="true"></div>
+        <span id="clock" class="clock">0:00</span>
+      </header>
+      <canvas id="board" aria-label="Map"></canvas>
+      <footer class="bottom">
+        <button id="amount" class="amount" type="button" aria-label="Troops to send: all">
+          <span data-amount="half">Half</span><span data-amount="all">All</span>
+        </button>
+        <button id="pause" class="pause" type="button" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>
+        </button>
+      </footer>
+    </section>
+
+    <section id="start" class="screen" aria-label="Start">
+      <h1>Outposts</h1>
+      <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across the middle of several to send them together.</p>
+      <div id="saved" class="saved" hidden>
+        <p id="saved-info"></p>
+        <button id="continue" class="primary" type="button">Resume match</button>
+      </div>
+      <fieldset>
+        <legend>Map</legend>
+        <div class="choice" id="maps"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Computer players</legend>
+        <div class="choice" id="opponents">
+          <label><input type="radio" name="opponents" value="1"><span>1</span></label>
+          <label><input type="radio" name="opponents" value="2"><span>2</span></label>
+          <label><input type="radio" name="opponents" value="3"><span>3</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Difficulty</legend>
+        <div class="choice" id="difficulty">
+          <label><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
+          <label><input type="radio" name="difficulty" value="normal"><span>Normal</span></label>
+          <label><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
+        </div>
+      </fieldset>
+      <button id="play" class="primary" type="button">Play</button>
+    </section>
+
+    <section id="paused" class="screen veil" aria-label="Paused" hidden>
+      <h2>Paused</h2>
+      <button id="resume" class="primary" type="button">Resume</button>
+      <button id="restart" type="button">Restart</button>
+      <button id="quit" type="button">Quit</button>
+    </section>
+
+    <section id="end" class="screen veil" aria-label="Match over" hidden>
+      <h2 id="result"></h2>
+      <p id="summary" class="lead"></p>
+      <button id="again" class="primary" type="button">Play again</button>
+      <button id="home" type="button">Change settings</button>
+    </section>
+
+    <div id="rotate" class="screen">
+      <h2>Turn your phone upright</h2>
+      <p class="lead">Outposts is played in portrait.</p>
+    </div>
+  </main>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decide } from '../src/ai.js';
+import { AI_LEVELS, HUMAN, NEUTRAL, START_TROOPS } from '../src/config.js';
+import { MAPS } from '../src/maps.js';
+import { advance, newMatch } from '../src/match.js';
+import { inside, regionAt } from '../src/shapes.js';
+
+test('every map can be played: right starts, sensible troops, all outlines in place', () => {
+  for (const map of MAPS) {
+    assert.ok(map.regions.length >= 12 && map.regions.length <= 20, map.name);
+    for (const r of map.regions) {
+      assert.ok(inside(r.rings, r), `${r.name}: its number sits inside its borders`);
+      assert.ok(r.rings.flat().every((v) => v >= 0 && v <= map.height), r.name);
+    }
+    for (let seed = 0; seed < 12; seed++) {
+      const opponents = 1 + (seed % 3);
+      const match = newMatch({ mapId: map.id, opponents, difficulty: 'easy', seed });
+      for (const r of match.regions) {
+        assert.equal(regionAt(match, r).id, r.id, 'touching a number finds that place');
+        if (r.owner === NEUTRAL) assert.ok(r.troops >= 5 && r.troops <= 15);
+        else assert.equal(r.troops, START_TROOPS);
+      }
+      for (let owner = 0; owner <= opponents; owner++) assert.equal(match.regions.filter((r) => r.owner === owner).length, 1);
+      assert.ok(match.regions.find((r) => r.owner === HUMAN).y > map.height / 2, 'you start in the south');
+    }
+  }
+});
+
+for (const difficulty of Object.keys(AI_LEVELS)) {
+  test(`${difficulty} computer players only make moves a human could make`, () => {
+    const match = newMatch({ opponents: 3, difficulty, seed: 7 });
+    let moves = 0;
+    for (let i = 0; i < 60 * 60 && match.status === 'playing'; i++) {
+      if (i % 60 === 0) {
+        for (let me = 1; me <= 3; me++) {
+          for (const c of decide(structuredClone(match), me, AI_LEVELS[difficulty])) {
+            moves++;
+            assert.deepEqual(Object.keys(c).sort(), ['from', 'half', 'owner', 'to', 'type']);
+            assert.ok(c.type === 'send' && c.owner === me && c.from.every((id) => match.regions[id].owner === me));
+          }
+        }
+      }
+      advance(match, 1 / 60);
+    }
+    assert.ok(moves > 0);
+  });
+}
