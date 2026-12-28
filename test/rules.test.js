@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOSTS, MARCH_TIME, NEUTRAL } from '../src/config.js';
+import { AREA_GROWTH, BOOSTS, GROUP_SPEED, MARCH_TIME, NEUTRAL } from '../src/config.js';
 import { applyCommand, createMatch, fight, grown, rowsOf, step, troopsIn } from '../src/rules.js';
 
 /** A small hand-made match. Each region is [owner, troops, x, y, changes]. Nothing grows unless a test says so. */
@@ -328,4 +328,92 @@ test('Bombard also hits those still waiting to leave: nobody is counted twice', 
   applyCommand(m, { type: 'bombard', owner: 0, to: 0 });
   run(m, 4);
   assert.equal(m.groups.reduce((sum, g) => sum + g.count, 0), 40 - Math.ceil(inside / 2));
+});
+
+const redirect = (m, owner, march, to, half = false) => applyCommand(m, { type: 'redirect', owner, march, to, half });
+const total = (m, test) => m.groups.filter(test).reduce((sum, g) => sum + g.count, 0);
+
+test('troops on the road turn to a new target from where they are, and those still inside follow', () => {
+  const m = match([0, 40, 50, 100], [NEUTRAL, 500, 350, 100], [NEUTRAL, 10, 200, 400], far);
+  send(m, 0, [0], 1);
+  run(m, 2.5);
+  const front = m.groups[0];
+  const { x, y } = front;
+  assert.equal(redirect(m, 0, front.march, 2).length, 1);
+  assert.deepEqual([front.x, front.y], [x, y], 'nobody jumps');
+  assert.ok(m.groups.every((g) => g.to === 2) && m.groups.some((g) => g.wait > 0));
+  assert.ok(Math.abs(front.left - (Math.hypot(200 - x, 400 - y) - 27 / 2)) < 1e-9);
+  run(m, 20);
+  assert.deepEqual([m.regions[2].owner, m.regions[2].troops, m.regions[1].troops, m.regions[0].troops], [0, 30, 500, 0]);
+});
+
+test('Half splits an army: the back turns, the front walks on', () => {
+  const m = match([0, 40, 50, 100], [NEUTRAL, 500, 350, 100], [NEUTRAL, 500, 50, 500], far);
+  send(m, 0, [0], 1);
+  run(m, MARCH_TIME + 0.1);
+  redirect(m, 0, m.groups[0].march, 2, true);
+  assert.deepEqual([total(m, (g) => g.to === 1), total(m, (g) => g.to === 2)], [20, 20]);
+  assert.equal(new Set(m.groups.map((g) => g.march)).size, 2, 'two armies now');
+  const leftOf = (to) => m.groups.filter((g) => g.to === to).map((g) => g.id);
+  assert.ok(Math.max(...leftOf(1)) < Math.min(...leftOf(2)));
+  // A last single row splits down the middle, and a single soldier cannot be split.
+  m.groups = [{ ...m.groups[0], count: 5 }];
+  redirect(m, 0, m.groups[0].march, 2, true);
+  assert.deepEqual(m.groups.map((g) => [g.to, g.count]), [[1, 3], [2, 2]]);
+  m.groups = [{ ...m.groups[0], count: 1 }];
+  assert.deepEqual(redirect(m, 0, m.groups[0].march, 2, true), []);
+});
+
+test('called back home: nobody is lost, wherever they were', () => {
+  const m = match([0, 40, 50, 100], [NEUTRAL, 500, 350, 100], far);
+  send(m, 0, [0], 1);
+  run(m, 2.5);
+  redirect(m, 0, m.groups[0].march, 0);
+  assert.ok(m.groups.every((g) => g.wait === 0));
+  assert.equal(troopsIn(m.regions[0]) + total(m, () => true), 40);
+  run(m, 10);
+  assert.equal(m.regions[0].troops, 40);
+});
+
+test('an army can be split while it is still leaving, without counting anybody twice', () => {
+  const m = match([0, 40, 50, 100, { rate: 1, cap: 100 }], [NEUTRAL, 500, 350, 100], [NEUTRAL, 500, 50, 500], far);
+  send(m, 0, [0], 1);
+  run(m, 1);
+  redirect(m, 0, m.groups[0].march, 2, true);
+  run(m, MARCH_TIME);
+  assert.ok(m.regions[0].troops < 2.5);
+  const out = total(m, () => true);
+  assert.ok(out >= 44 && out <= 45, String(out));
+});
+
+test('nobody can give orders to a rival army, to nowhere, or to one that is gone', () => {
+  const m = match([0, 20, 50], [1, 20, 350], [NEUTRAL, 9, 200, 400], far);
+  send(m, 1, [1], 0);
+  const { march } = m.groups[0];
+  for (const bad of [redirect(m, 0, march, 2), redirect(m, 1, march, 77), redirect(m, 1, 999, 2), redirect(m, 1, march, 0)]) assert.deepEqual(bad, []);
+  assert.ok(m.groups.every((g) => g.to === 0));
+});
+
+test('a fort takes 3 attackers for every 2 defenders, whoever owns it, and Rampart adds to that', () => {
+  const attack = (attackers, owner, id) => {
+    const m = match([1, attackers, 50], [owner, 40, 150, 100, { fort: true }], [0, 1, 350, 550], far);
+    boost(m, 0, id);
+    send(m, 1, [0], 1);
+    run(m, 12);
+    return m.regions[1].owner;
+  };
+  for (const owner of [0, NEUTRAL]) assert.deepEqual([attack(57, owner, 'none'), attack(63, owner, 'none')], [owner, 1]);
+  assert.deepEqual([attack(72, 0, 'rampart'), attack(79, 0, 'rampart')], [0, 1]);
+});
+
+test('holding a whole area makes it grow faster, until one place is lost', () => {
+  const m = match([0, 0, 50, 100, { area: 0, rate: 1 }], [NEUTRAL, 5, 150, 100, { area: 0, rate: 1 }], [0, 0, 250, 100, { area: 1, rate: 1 }], [1, 9, 350, 100, { area: 1 }], [0, 30, 150, 300, { area: 2 }], [NEUTRAL, 5, 50, 500, { area: 2 }]);
+  assert.equal(grown(m, m.regions[0], 0, 10), 10);
+  send(m, 0, [4], 1);
+  const events = run(m, 12);
+  assert.deepEqual(events.filter((e) => e.type === 'area'), [{ type: 'area', area: 0, owner: 0 }]);
+  assert.equal(grown(m, m.regions[0], 0, 10), 10 * AREA_GROWTH);
+  assert.equal(grown(m, m.regions[2], 0, 10), 10, 'the other area is shared');
+  m.regions[1].owner = 1;
+  assert.equal(grown(m, m.regions[0], 0, 10), 10);
 });

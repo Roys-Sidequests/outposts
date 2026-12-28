@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decide } from '../src/ai.js';
+import { AREAS } from '../src/areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, MODES, NEUTRAL } from '../src/config.js';
 import { MAPS } from '../src/maps.js';
 import { advance, drawBoosts, newMatch } from '../src/match.js';
@@ -20,11 +21,13 @@ test('every map can be played: right starts, sensible troops, all outlines in pl
       const match = newMatch({ mapId: map.id, mode, opponents, difficulty: 'easy', seed });
       for (const r of match.regions) {
         assert.equal(regionAt(match, r).id, r.id, 'touching a number finds that place');
-        if (r.owner === NEUTRAL) assert.ok(r.troops >= 5 * scale.neutral && r.troops <= 15 * scale.neutral);
+        if (r.owner === NEUTRAL) assert.ok(r.troops >= 3 * scale.neutral && r.troops <= 15 * scale.neutral);
         else assert.deepEqual([r.troops, r.kind], [scale.start, 'steady'], 'nobody starts with an advantage');
         assert.ok(r.rate > 0 && r.cap > r.troops, 'there is room to grow everywhere');
       }
       assert.ok(new Set(match.regions.map((r) => r.kind)).size === 3, 'fast, steady and deep places on every map');
+      const forts = match.regions.filter((r) => r.fort);
+      assert.ok(forts.length >= 1 && forts.length <= 2 && forts.every((r) => r.owner === NEUTRAL));
       for (let owner = 0; owner <= opponents; owner++) assert.equal(match.regions.filter((r) => r.owner === owner).length, 1);
       assert.ok(match.regions.find((r) => r.owner === HUMAN).y > map.height / 2, 'you start in the south');
     }
@@ -42,6 +45,10 @@ for (const difficulty of Object.keys(AI_LEVELS)) {
             moves++;
             if (c.type === 'bombard') {
               assert.ok(c.owner === me && ![me, NEUTRAL].includes(match.regions[c.to].owner) && match.players[me].shots > 0);
+              continue;
+            }
+            if (c.type === 'redirect') {
+              assert.ok(c.owner === me && match.regions[c.to] && match.groups.some((g) => g.march === c.march && g.owner === me));
               continue;
             }
             assert.deepEqual(Object.keys(c).sort(), ['from', 'half', 'owner', 'to', 'type']);
@@ -66,4 +73,11 @@ test('you get the boost you picked, and each rival a different one from the same
     drawn.forEach((id) => seen.add(id));
   }
   assert.deepEqual([...seen].sort(), Object.keys(BOOSTS).filter((id) => id !== 'none').sort());
+});
+
+test('every place belongs to exactly one area of its map', () => {
+  for (const map of MAPS) {
+    const listed = AREAS[map.id].flatMap((a) => a.places).sort();
+    assert.deepEqual(listed, map.regions.map((r) => r.short).sort(), map.name);
+  }
 });

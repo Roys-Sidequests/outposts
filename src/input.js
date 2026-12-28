@@ -1,9 +1,11 @@
-// One-thumb dragging. Turns touches into "send" commands and nothing else.
+// One-thumb dragging. Turns touches into orders and nothing else.
 import { HUMAN } from './config.js';
 import { regionAt } from './shapes.js';
 
-export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAiming, onShot }) {
-  let drag = null; // { pointer, sources: [ids], target: id|null, x, y }
+const GRIP = 20; // map units: how close to marching troops a finger has to be to pick them up
+
+export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAiming, onShot, onTurn }) {
+  let drag = null; // { pointer, sources: [ids], march: id|null, target: id|null, x, y }
 
   /** Own regions the finger crossed between two readings, in order. A quick swipe must not skip any.
    *  Only the middle of a place counts, so you can pass over a corner of one without picking it. */
@@ -21,9 +23,24 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAimin
       .map((c) => c.id);
   }
 
+  /** Our own troops on the road under the finger. The middle of our own places comes first. */
+  function marchAt(match, p, place) {
+    if (place?.owner === HUMAN && Math.hypot(place.x - p.x, place.y - p.y) < place.r * 0.7) return null;
+    let [best, bestDistance] = [null, GRIP];
+    for (const g of match.groups) {
+      const d = Math.hypot(g.x - p.x, g.y - p.y);
+      if (g.owner === HUMAN && g.wait === 0 && d < bestDistance) [best, bestDistance] = [g.march, d];
+    }
+    return best;
+  }
+
   function follow(event) {
     const { regions } = getMatch();
     const p = toMap(event.clientX, event.clientY);
+    if (drag.march !== null) {
+      Object.assign(drag, p, { target: regionAt(getMatch(), p)?.id ?? null });
+      return;
+    }
     for (const id of crossed(regions, drag, p)) if (!drag.sources.includes(id)) drag.sources.push(id);
     const over = regionAt(getMatch(), p);
     Object.assign(drag, p, { target: over && !(drag.sources.length === 1 && over.id === drag.sources[0]) ? over.id : null });
@@ -38,9 +55,10 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAimin
       return;
     }
     const start = regionAt(getMatch(), p);
-    if (start?.owner !== HUMAN) return;
+    const march = marchAt(getMatch(), p, start);
+    if (march === null && start?.owner !== HUMAN) return;
     canvas.setPointerCapture(event.pointerId);
-    drag = { pointer: event.pointerId, sources: [start.id], target: null, ...p };
+    drag = { pointer: event.pointerId, sources: march === null ? [start.id] : [], march, target: null, ...p };
   });
   canvas.addEventListener('pointermove', (event) => {
     if (drag?.pointer === event.pointerId) follow(event);
@@ -48,9 +66,11 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAimin
   canvas.addEventListener('pointerup', (event) => {
     if (drag?.pointer !== event.pointerId) return;
     follow(event);
-    const { sources, target } = drag;
+    const { sources, march, target } = drag;
     drag = null;
-    if (target !== null && isActive()) onSend(sources, target);
+    if (target === null || !isActive()) return;
+    if (march === null) onSend(sources, target);
+    else onTurn(march, target);
   });
   const cancel = (event) => { if (drag?.pointer === event.pointerId) drag = null; };
   canvas.addEventListener('pointercancel', cancel);
@@ -64,6 +84,8 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAimin
   return {
     /** The drag to show, without regions lost to a rival since they were picked. */
     current() {
+      if (!drag) return null;
+      if (drag.march !== null && !getMatch().groups.some((g) => g.march === drag.march)) drag = null; // they arrived or fell
       if (!drag) return null;
       drag.sources = drag.sources.filter((id) => getMatch().regions[id].owner === HUMAN);
       return drag;

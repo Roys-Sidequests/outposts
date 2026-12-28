@@ -23,7 +23,7 @@
         <span id="clock" class="clock">0:00</span>
       </header>
       <canvas id="board" aria-label="Map"></canvas>
-      <p id="tip" class="tip" role="status" hidden>Tap a rival place to bombard it</p>
+      <p id="tip" class="tip" role="status" hidden></p>
       <footer class="bottom">
         <button id="amount" class="amount" type="button" aria-label="Troops to send: all">
           <span data-amount="half">Half</span><span data-amount="all">All</span>
@@ -41,7 +41,7 @@
     <section id="start" class="screen" aria-label="Start">
       <h1>Outposts</h1>
       <button class="music corner" data-sound="music" type="button" aria-label="Music"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/><path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-      <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across several to send them together.</p>
+      <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across several to send them together. Drag marching troops to redirect them.</p>
       <div id="saved" class="saved" hidden>
         <p id="saved-info"></p>
         <button id="continue" class="primary" type="button">Resume match</button>
@@ -82,7 +82,13 @@
 
     <section id="paused" class="screen veil" aria-label="Paused" hidden>
       <h2>Paused</h2>
-      <p class="lead">Under each troop number: more arrows mean faster growth, and the small number is the limit. Growth slows down past half the limit. A shield means Rampart.</p>
+      <ul class="help">
+        <li>More arrows mean faster growth. The small number is the limit.</li>
+        <li>Drag troops on the road to send them somewhere else.</li>
+        <li>A castle is a fort: attackers lose 3 troops for every 2 inside.</li>
+        <li>Thick borders mark areas. Hold a whole one and it grows 30% faster.</li>
+        <li>A shield means Rampart.</li>
+      </ul>
       <p class="boosts" id="match-boosts"></p>
       <button id="resume" class="primary" type="button">Resume</button>
       <button id="restart" type="button">Restart</button>

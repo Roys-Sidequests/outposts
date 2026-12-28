@@ -1,7 +1,8 @@
 // Draws a match on a canvas. Only reads the match, never changes it.
 import { DOT_GAP, NEUTRAL } from './config.js';
+import { AREAS } from './areas.js';
 import { mapById } from './map.js';
-import { dotsIn, troopsIn } from './rules.js';
+import { dotsIn, holderOf, troopsIn, turning } from './rules.js';
 
 export const PLAYER_COLORS = ['#4da3ff', '#ff7468', '#ffc94a', '#b993ff'];
 export const NEUTRAL_COLOR = '#3b4554';
@@ -11,6 +12,9 @@ const TEXT = '#eef2f7';
 const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
 const colorOf = (owner) => (owner === NEUTRAL ? NEUTRAL_COLOR : PLAYER_COLORS[owner]);
 const ARROWS = { deep: 1, steady: 2, fast: 3 };
+// Neutral land has a slightly different gray in each area.
+const AREA_GRAYS = ['#3b4554', '#3c4a47', '#48434f'];
+const landColor = (region) => (region.owner === NEUTRAL ? AREA_GRAYS[region.area] : colorOf(region.owner));
 const PULSE = 0.55; // seconds a capture pulse lasts
 
 export function createRenderer(canvas) {
@@ -53,7 +57,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function draw(match, drag, dt) {
+  function draw(match, drag, half, dt) {
     clock += dt;
     pulses = pulses.filter((p) => clock - p.born < PULSE);
     ctx.save();
@@ -62,12 +66,13 @@ export function createRenderer(canvas) {
     ctx.restore();
     fit(match);
     drawLand(match, drag);
-    if (drag) drawAim(match, drag);
+    const turned = drag && drag.march !== null ? turning(match, drag.march, half) : [];
+    if (drag) drawAim(match, drag, turned);
     for (const region of match.regions) {
       const walled = region.owner !== NEUTRAL && match.players[region.owner].boost === 'rampart';
       drawNumber(region, places(match)[region.id].short, walled);
     }
-    drawTroops(match);
+    drawTroops(match, turned);
     for (const p of pulses) {
       const age = (clock - p.born) / PULSE;
       ctx.globalAlpha = 1 - age;
@@ -106,15 +111,14 @@ export function createRenderer(canvas) {
     ctx.fillText(value, x, y + size * 0.355);
   }
 
-  function drawAim(match, drag) {
+  function drawAim(match, drag, turned) {
     const target = drag.target === null ? null : match.regions[drag.target];
     ctx.lineCap = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = TEXT;
     ctx.globalAlpha = target ? 0.8 : 0.45;
-    for (const id of drag.sources) {
-      if (id === drag.target) continue;
-      const from = match.regions[id];
+    const starts = [...drag.sources.filter((id) => id !== drag.target).map((id) => match.regions[id]), ...turned.slice(0, 1)];
+    for (const from of starts) {
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(target ? target.x : drag.x, target ? target.y : drag.y);
@@ -140,14 +144,12 @@ export function createRenderer(canvas) {
     return outlines.get(match.mapId);
   }
 
-  function drawLand(match, drag) {
-    const paths = outlinesOf(match);
-    ctx.lineJoin = 'round';
+  function drawPlaces(regions, paths) {
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = SEA;
-    for (const region of match.regions) {
+    for (const region of regions) {
       const path = paths[region.id];
-      ctx.fillStyle = colorOf(region.owner);
+      ctx.fillStyle = landColor(region);
       ctx.fill(path);
       const pulse = pulses.findLast((p) => p.region === region.id);
       const flash = pulse ? 1 - (clock - pulse.born) / PULSE : 0;
@@ -158,6 +160,21 @@ export function createRenderer(canvas) {
         ctx.globalAlpha = 1;
       }
       ctx.stroke(path);
+    }
+  }
+
+  function drawLand(match, drag) {
+    const paths = outlinesOf(match);
+    ctx.lineJoin = 'round';
+    // Area by area, each with a thick edge around it. Held ones come last, with a bright edge.
+    const areas = AREAS[match.mapId].map((_, area) => ({ area, held: holderOf(match, area) !== null }))
+      .sort((a, b) => a.held - b.held);
+    for (const { area, held } of areas) {
+      const inside = match.regions.filter((r) => r.area === area);
+      ctx.lineWidth = held ? 7 : 6;
+      ctx.strokeStyle = held ? TEXT : SEA;
+      for (const region of inside) ctx.stroke(paths[region.id]);
+      drawPlaces(inside, paths);
     }
     if (!drag) return;
     ctx.strokeStyle = TEXT;
@@ -172,13 +189,26 @@ export function createRenderer(canvas) {
   function drawNumber(region, short, walled) {
     const text = troopsIn(region);
     const color = region.owner === NEUTRAL ? TEXT : INK;
-    const edge = colorOf(region.owner);
+    const edge = landColor(region);
     const size = Math.max(16, Math.min(26, region.r)) * (text > 999 ? 0.68 : text > 99 ? 0.8 : 1);
     const named = region.r >= 21;
     const y = region.y + (named ? 1 : -4);
     number(text, region.x, y, size, color, edge);
-    if (named) number(short, region.x, y - size * 0.5 - 6, 10, color, edge);
+    if (named) number(short, region.x + (region.fort ? 7 : 0), y - size * 0.5 - 6, 10, color, edge);
+    if (region.fort) drawCastle(region.x - 11, y - size * 0.5 - 6, color, edge);
     drawTraits(region, y + size * 0.36 + 7, color, edge, walled);
+  }
+
+  function drawCastle(x, y, color, edge) {
+    ctx.beginPath();
+    [[-6, 5], [-6, -5], [-3.4, -5], [-3.4, -2.6], [-1.3, -2.6], [-1.3, -5], [1.3, -5], [1.3, -2.6], [3.4, -2.6], [3.4, -5], [6, -5], [6, 5], [1.6, 5], [1.6, 1.5], [-1.6, 1.5], [-1.6, 5]]
+      .forEach(([dx, dy], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 
   function drawTraits(region, y, color, edge, walled) {
@@ -211,12 +241,15 @@ export function createRenderer(canvas) {
   }
 
   /** Each row of a march is a line of soldiers side by side, at most 4, so big armies stay narrow; the count of those on the road walks in front. */
-  function drawTroops(match) {
+  function drawTroops(match, turned) {
     const fronts = new Map();
     for (const group of match.groups) {
       if (group.wait > 0) continue; // still at home, and still in that region's number
       const march = fronts.get(group.march);
-      if (march) march.total += group.count;
+      if (march) {
+        march.total += group.count;
+        if (group.left < march.group.left) march.group = group;
+      }
       else fronts.set(group.march, { group, total: group.count });
       const dots = dotsIn(group.count);
       ctx.beginPath();
@@ -226,8 +259,8 @@ export function createRenderer(canvas) {
         ctx.moveTo(x + 2.9, y);
         ctx.arc(x, y, 2.9, 0, Math.PI * 2);
       }
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = turned.includes(group) ? TEXT : INK; // light up those about to turn
+      ctx.lineWidth = turned.includes(group) ? 4 : 2.4;
       ctx.stroke();
       ctx.fillStyle = colorOf(group.owner);
       ctx.fill();

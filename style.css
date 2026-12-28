@@ -84,6 +84,8 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .bombard:disabled { opacity: .4; }
 .tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 #saved-info { font-size: 15px; }
+.help { margin: 0; padding-left: 18px; color: var(--quiet); font-size: 15px; line-height: 1.35; display: grid; gap: 4px; }
+.tip.news { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 34px); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }
@@ -127,6 +129,8 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) { .power i { transition: none; } }
 @media (max-height: 640px) {
+  #paused { gap: 8px; }
+  #paused button { min-height: 44px; }
   #start { gap: 5px; overflow-y: auto; justify-content: safe center; }
   #start .choice span { height: 35px; }
   #start button { min-height: 44px; }

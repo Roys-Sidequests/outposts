@@ -3,11 +3,12 @@
 //
 // Where later features plug in:
 //   boosts     -> an entry in BOOSTS; its effects are read in grown, speedOf, strike and bombard
-//   forts      -> a new region kind, handled in grown / resolveArrival
+//   forts      -> region.fort; its armor is read in armorOf, its higher limit is set in map.js
+//   areas      -> region.area; its bonus is read in grown
 //   sounds     -> listen to the events returned by step(), like the renderer does
-import { BOOSTS, DOT_GAP, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
+import { AREA_GROWTH, BOOSTS, DOT_GAP, FORT, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export function createMatch({ map, levels, boosts = [], mode = 'standard', difficulty, seed }) {
   return {
@@ -34,12 +35,24 @@ export function createMatch({ map, levels, boosts = [], mode = 'standard', diffi
 
 const boostOf = (state, owner) => (owner === NEUTRAL ? BOOSTS.none : BOOSTS[state.players[owner].boost]);
 
+/** Who holds every place of an area, or null. */
+export function holderOf(state, area) {
+  let holder = null;
+  for (const r of state.regions) {
+    if (r.area !== area) continue;
+    if (r.owner === NEUTRAL || (holder !== null && r.owner !== holder)) return null;
+    holder = r.owner;
+  }
+  return holder;
+}
+
 /** Troops a place has after growing undisturbed for some seconds, if `owner` holds it. */
 export function grown(state, region, troops, seconds, owner = region.owner) {
   if (owner === NEUTRAL) return troops;
   const boost = boostOf(state, owner);
   const { cap } = region;
-  const rate = region.rate * (boost.growth ?? 1);
+  const held = region.owner === owner && holderOf(state, region.area) === owner;
+  const rate = region.rate * (boost.growth ?? 1) * (held ? AREA_GROWTH : 1);
   const slowest = boost.slowest ?? GROWTH.slowest;
   const bend = cap * GROWTH.bend;
   let left = seconds;
@@ -61,8 +74,8 @@ export function grown(state, region, troops, seconds, owner = region.owner) {
 
 export const speedOf = (state, owner) => GROUP_SPEED * (boostOf(state, owner).speed ?? 1);
 
-/** How many attackers one defender of this owner takes down. */
-export const armorOf = (state, owner) => boostOf(state, owner).armor ?? 1;
+/** How many attackers one defender takes down in this place, if `owner` holds it. */
+export const armorOf = (state, region, owner = region.owner) => (boostOf(state, owner).armor ?? 1) * (region.fort ? FORT.armor : 1);
 
 /** Whole troops in a region: the number shown on screen, and the number that fights. */
 export const troopsIn = (region) => Math.floor(region.troops + 1e-9);
@@ -99,12 +112,13 @@ export function fight(attackers, defenders) {
   return { attackers: attackers - lost, defenders: defenders - lost };
 }
 
-/** Attackers hit a place that has `troops` (part-grown ones included). Returns who holds it now, with how many. */
-export function strike(state, owner, troops, attacker, count) {
-  const needed = Math.floor(troops + 1e-9) * armorOf(state, owner);
+/** Attackers hit a place where `owner` has `troops` (part-grown ones included). Returns who holds it now, with how many. */
+export function strike(state, region, owner, troops, attacker, count) {
+  const armor = armorOf(state, region, owner);
+  const needed = Math.floor(troops + 1e-9) * armor;
   // Winning always leaves at least one soldier to hold the place.
   if (count > needed) return { owner: attacker, troops: Math.max(1, Math.floor(count - needed + 1e-9)) };
-  return { owner, troops: Math.max(0, troops - count / armorOf(state, owner)) };
+  return { owner, troops: Math.max(0, troops - count / armor) };
 }
 
 /** Everything a player can do goes through here, human and computer alike. */
@@ -115,6 +129,8 @@ export function applyCommand(state, command) {
       return send(state, command);
     case 'bombard':
       return bombard(state, command);
+    case 'redirect':
+      return redirect(state, command);
     default:
       throw new Error(`Unknown command: ${command.type}`);
   }
@@ -148,7 +164,7 @@ function send(state, { owner, from, to, half }) {
     const rows = rowsOf(count, state.rows);
     rows.forEach((row, i) => {
       const group = {
-        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, wait: i && (i * MARCH_TIME) / (rows.length - 1),
+        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, turned: false, wait: i && (i * MARCH_TIME) / (rows.length - 1),
         x: source.x + dx * doorstep(source), y: source.y + dy * doorstep(source),
         dx, dy, left: pathLength(source, target),
       };
@@ -158,6 +174,53 @@ function send(state, { owner, from, to, half }) {
     events.push({ type: 'sent', owner, from: id, to, count });
   }
   return events;
+}
+
+/** The rows of a march that a new order would turn around: all of them, or the back half. Front row first. */
+export function turning(state, march, half) {
+  const rows = state.groups
+    .filter((g) => g.march === march && g.count > 0)
+    .sort((a, b) => a.wait - b.wait || a.left - b.left);
+  return half && rows.length > 1 ? rows.slice(Math.ceil(rows.length / 2)) : rows;
+}
+
+/** Where a row walks once it is told to go to `target`, from wherever it is now. */
+export function headingTo(state, row, target) {
+  let { x, y } = row;
+  if (row.wait > 0) { // not out yet: it will leave on the side that faces its new target
+    const source = state.regions[row.from];
+    const d = Math.hypot(target.x - source.x, target.y - source.y) || 1;
+    x = source.x + ((target.x - source.x) / d) * doorstep(source);
+    y = source.y + ((target.y - source.y) / d) * doorstep(source);
+  }
+  const d = Math.hypot(target.x - x, target.y - y);
+  return {
+    x, y, to: target.id, left: Math.max(0, d - doorstep(target)),
+    dx: d ? (target.x - x) / d : row.dx, dy: d ? (target.y - y) / d : row.dy,
+  };
+}
+
+/** New orders for troops on the march. Those who have not left home yet follow them too. */
+function redirect(state, { owner, march, to, half }) {
+  const target = state.regions[to];
+  let rows = turning(state, march, half);
+  if (!target || !rows.length || rows[0].owner !== owner || rows[0].to === to) return [];
+  const id = half ? state.nextMarchId++ : march;
+  if (half && state.groups.filter((g) => g.march === march && g.count > 0).length === 1) {
+    // A single row splits down the middle.
+    const [row] = rows;
+    if (row.count < 2) return [];
+    const back = { ...row, id: state.nextGroupId++, count: Math.floor(row.count / 2) };
+    row.count -= back.count;
+    state.groups.push(back);
+    rows = [back];
+  }
+  for (const row of rows) {
+    if (row.wait > 0 && row.from === to) row.count = 0; // called back before leaving: they just stay
+    else Object.assign(row, headingTo(state, row, target), { march: id, turned: true });
+  }
+  state.groups = state.groups.filter((g) => g.count > 0);
+  return [{ type: 'redirected', owner, march: id, to }];
 }
 
 /** A row steps out: only now does it come off the region's number. */
@@ -264,11 +327,12 @@ function resolveArrival(state, group, events) {
     events.push({ type: 'reinforced', region: region.id, owner: group.owner });
   } else {
     const previous = region.owner;
-    Object.assign(region, strike(state, region.owner, region.troops, group.owner, group.count));
+    Object.assign(region, strike(state, region, region.owner, region.troops, group.owner, group.count));
     if (region.owner === group.owner) {
       // Rows that had not left yet fell with the region.
       for (const g of state.groups) if (g.from === region.id && g.wait > 0) g.count = 0;
       events.push({ type: 'captured', region: region.id, owner: group.owner, previous });
+      if (region.area !== undefined && holderOf(state, region.area) === group.owner) events.push({ type: 'area', area: region.area, owner: group.owner });
     } else {
       events.push({ type: 'hit', region: region.id, owner: group.owner });
     }

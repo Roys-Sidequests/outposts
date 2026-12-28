@@ -1,4 +1,5 @@
 // Connects the screens, the drawing, the touch input and the match.
+import { AREAS } from './areas.js';
 import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { createInput } from './input.js';
 import { mapById } from './map.js';
@@ -27,6 +28,7 @@ const input = createInput(canvas, {
   getMatch: () => match,
   isActive: () => screen === 'game' && match.status === 'playing',
   onSend: (from, to) => notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half })),
+  onTurn: (march, to) => notice(applyCommand(match, { type: 'redirect', owner: HUMAN, march, to, half })),
   isAiming: () => aiming,
   onShot(to) {
     const events = to === null ? [] : applyCommand(match, { type: 'bombard', owner: HUMAN, to });
@@ -34,6 +36,15 @@ const input = createInput(canvas, {
     if (events.length || to === null || match.regions[to].owner === HUMAN) aim(false); // a tap elsewhere calls it off
   },
 });
+
+let tipTimer = 0;
+function showTip(text, seconds = 0) {
+  clearTimeout(tipTimer);
+  $('tip').textContent = text;
+  $('tip').hidden = !text;
+  $('tip').classList.toggle('news', seconds > 0); // passing news at the top, out of your way
+  if (seconds) tipTimer = setTimeout(() => showTip(''), seconds * 1000);
+}
 
 function aim(value) {
   aiming = value;
@@ -44,7 +55,7 @@ function aim(value) {
   button.setAttribute('aria-pressed', aiming);
   button.setAttribute('aria-label', `Bombard, ${shots} left`);
   $('shots').textContent = shots;
-  $('tip').hidden = !aiming;
+  showTip(aiming ? 'Tap a rival place to bombard it' : '');
 }
 
 // ---------- screens ----------
@@ -157,7 +168,10 @@ function notice(events) {
   for (const e of events) {
     if (e.type === 'captured' && e.owner === HUMAN) sound.effect('capture');
     else if (e.type === 'captured' && e.previous === HUMAN) sound.effect('lost');
-    else if (e.type === 'bombarded') sound.effect('bombard');
+    else if (e.type === 'area' && !aiming) {
+      const { name } = AREAS[match.mapId][e.area];
+      showTip(e.owner === HUMAN ? `You hold ${name}: it grows 30% faster` : `A rival holds all of ${name}`, 3.5);
+    } else if (e.type === 'bombarded') sound.effect('bombard');
     else if (e.type === 'ended') sound.effect(e.status === 'won' ? 'won' : 'lost_match');
   }
 }
@@ -251,7 +265,7 @@ function frame(now) {
       updateHud();
     }
   }
-  renderer.draw(match, input.current(), screen === 'paused' ? 0 : dt);
+  renderer.draw(match, input.current(), half, screen === 'paused' ? 0 : dt);
 }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });

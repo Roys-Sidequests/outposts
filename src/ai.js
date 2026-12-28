@@ -1,14 +1,19 @@
 // Computer players. They only look at what is on screen and only return commands a human could give.
-import { AI_LEVELS, BOOSTS, MARCH_TIME, MODES, NEUTRAL } from './config.js';
+import { AI_LEVELS, AREA_GROWTH, BOOSTS, MARCH_TIME, MODES, NEUTRAL } from './config.js';
 import { between, random } from './random.js';
-import { applyCommand, armorOf, arrivalOf, freeTroops, grown, leaving, pathLength, speedOf, step, strike, troopsIn } from './rules.js';
+import { applyCommand, armorOf, arrivalOf, freeTroops, grown, headingTo, holderOf, leaving, pathLength, speedOf, step, strike, troopsIn } from './rules.js';
 
 /** Let every computer player whose thinking time has come act. */
 export function runComputerPlayers(state) {
   const events = [];
+  let thinking = false;
   state.players.forEach((player, owner) => {
     if (!player.level || state.time < player.nextThink) return;
     const level = AI_LEVELS[player.level];
+    if (level.lookahead) { // deep thinking takes a moment: one at a time, or the screen would stutter
+      if (thinking) return;
+      thinking = true;
+    }
     player.nextThink = state.time + between(state, ...level.think) * MODES[state.mode].pace;
     for (const command of decide(state, owner, level)) events.push(...applyCommand(state, command));
   });
@@ -21,6 +26,15 @@ const WAIT_BIAS = 0.98;
 /** How much a place is worth having: mostly what it grows, and a little for how much it can hold. */
 const worth = (region) => region.rate + region.cap / 250;
 const unitOf = (state) => MODES[state.mode].unit;
+/** How much more a target is worth because of its area: completing one of ours, or breaking a rival's. */
+function areaPull(state, me, target, level) {
+  if (!level.areas) return 1;
+  const others = state.regions.filter((r) => r.area === target.area && r !== target);
+  const ours = others.filter((r) => r.owner === me).length / Math.max(1, others.length);
+  const breaks = target.owner !== NEUTRAL && others.every((r) => r.owner === target.owner);
+  return 1 + 0.5 * ours ** 2 + (breaks ? 0.4 : 0);
+}
+
 /** Hardly growing any more. With the No limit boost that point never really comes, so it lies further out. */
 const nearlyFull = (state, region) =>
   region.troops >= region.cap * (BOOSTS[state.players[region.owner].boost].overLimit ? 1.25 : 0.75);
@@ -43,7 +57,7 @@ export function forecast(state, region, t, groups = state.groups) {
   for (const g of arrivals) {
     grow(arrivalOf(state, g));
     if (g.owner === owner) troops += g.count;
-    else ({ owner, troops } = strike(state, owner, troops, g.owner, g.count));
+    else ({ owner, troops } = strike(state, region, owner, troops, g.owner, g.count));
   }
   grow(t);
   return { owner, troops: Math.floor(troops) };
@@ -58,7 +72,8 @@ export function decide(state, me, level) {
     sources.forEach((r) => busy.add(r.id));
   };
 
-  defend(state, me, level, mine, busy, send);
+  if (random(state) < level.turn) turnAround(state, me, level, mine, commands);
+  defend(state, me, level, mine, busy, send, commands);
   for (let i = 0; i < level.actions; i++) {
     const plans = findAttacks(state, me, level, mine, busy, commands);
     const shelling = i === 0 && shell(state, me, level, mine, busy, plans);
@@ -73,11 +88,55 @@ export function decide(state, me, level) {
   return commands;
 }
 
-function defend(state, me, level, mine, busy, send) {
+/**
+ * New orders for our own troops on the road: rush to a place of ours that is about to fall, or walk
+ * home from an attack that has become hopeless, because the target got help or somebody else took it.
+ * One change of mind per march: endless turning around wins nothing.
+ */
+function turnAround(state, me, level, mine, commands) {
+  const marches = new Map();
+  for (const g of state.groups) if (g.owner === me && !g.turned) marches.set(g.march, [...(marches.get(g.march) ?? []), g]);
+  if (!marches.size) return;
+  const turned = new Set();
+  const order = (march, to) => {
+    commands.push({ type: 'redirect', owner: me, march, to: to.id, half: false });
+    turned.add(march);
+  };
+  const lastOf = (rows) => Math.max(...rows.map((g) => arrivalOf(state, g)));
+
+  for (const region of mine) {
+    const hostile = state.groups.filter((g) => g.to === region.id && g.owner !== me);
+    if (!hostile.length) continue;
+    const last = lastOf(hostile);
+    if (forecast(state, region, last + 0.05).owner === me) continue;
+    for (const [march, rows] of marches) {
+      if (turned.has(march) || rows[0].to === region.id || lastOf(rows) < 2) continue; // nearly there: let them finish
+      const others = state.groups.filter((g) => !rows.includes(g));
+      const helped = [...others, ...rows.map((g) => ({ ...g, ...headingTo(state, g, region) }))];
+      if (forecast(state, region, last + 0.05, helped).owner !== me) continue;
+      order(march, region);
+      break;
+    }
+  }
+  if (!level.foresight) return;
+  for (const [march, rows] of marches) {
+    const target = state.regions[rows[0].to];
+    if (turned.has(march) || target.owner === me || lastOf(rows) < 3) continue;
+    const ours = state.groups.filter((g) => g.owner === me && g.to === target.id);
+    const outcome = forecast(state, target, lastOf(ours) + 0.05);
+    if (outcome.owner === me || outcome.troops < ours.reduce((sum, g) => sum + g.count, 0)) continue;
+    const [front] = rows;
+    const home = mine.reduce((a, b) => (Math.hypot(b.x - front.x, b.y - front.y) < Math.hypot(a.x - front.x, a.y - front.y) ? b : a), mine[0]);
+    if (home) order(march, home);
+  }
+}
+
+function defend(state, me, level, mine, busy, send, commands) {
   for (const region of mine) {
     const hostile = state.groups.filter((g) => g.to === region.id && g.owner !== me);
     if (!hostile.length || random(state) > level.defend) continue;
     busy.add(region.id); // keep its garrison at home
+    if (commands.some((c) => c.type === 'redirect' && c.to === region.id)) continue; // help is on its way
     const last = Math.max(...hostile.map((g) => arrivalOf(state, g)));
     const helpers = mine
       .filter((r) => r !== region && !busy.has(r.id) && freeTroops(state, r) >= 4 * unitOf(state))
@@ -137,7 +196,7 @@ function findAttacks(state, me, level, mine, busy, commands) {
 
   const plans = [];
   for (const target of state.regions) {
-    if (target.owner === me || commands.some((c) => c.to === target.id)) continue;
+    if (target.owner === me || commands.some((c) => c.type === 'send' && c.to === target.id)) continue;
     if (settling && target.owner !== NEUTRAL) continue;
     const rivals = state.groups.filter((g) => g.to === target.id && g.owner !== me && g.owner !== target.owner);
     const sources = [];
@@ -151,12 +210,13 @@ function findAttacks(state, me, level, mine, busy, commands) {
       const outcome = forecast(state, target, time, visible);
       if (outcome.owner === me) break; // already on its way to being ours
       // Against a rival, wait until clearly stronger: they can send help too.
-      const need = outcome.troops * armorOf(state, outcome.owner) * (target.owner === NEUTRAL ? 1 : edge) + level.margin * unit + 1;
+      const need = outcome.troops * armorOf(state, target, outcome.owner) * (target.owner === NEUTRAL ? 1 : edge) + level.margin * unit + 1;
       if (strength < need) continue;
       const half = sources.reduce((sum, r) => sum + Math.floor(freeTroops(state, r) / 2), 0) >= need;
       if (!half && random(state) < guard && sources.some((r) => exposed(state, me, r, target))) continue;
       let score = worth(target) / (need + (time * 2 + 2) * unit);
       if (target.owner !== NEUTRAL) score *= 1.5; // also takes growth away from a rival
+      score *= areaPull(state, me, target, level);
       if (level.patience && rivals.length) score *= 1.3;
       plans.push({ target, sources: [...sources], half, score });
       break;
@@ -205,7 +265,12 @@ function bestByLookahead(state, me, level, plans, already) {
 /** Our share of all power on the map: troops, plus the growth of the land held. */
 function standing(state, me) {
   const power = state.players.map(() => 0);
-  for (const r of state.regions) if (r.owner !== NEUTRAL) power[r.owner] += r.troops + worth(r) * 15;
+  const held = [];
+  for (const r of state.regions) {
+    if (r.owner === NEUTRAL) continue;
+    held[r.area] ??= holderOf(state, r.area) ?? NEUTRAL;
+    power[r.owner] += r.troops + worth(r) * 15 * (held[r.area] === r.owner ? AREA_GROWTH : 1);
+  }
   for (const g of state.groups) if (g.wait === 0) power[g.owner] += g.count;
   const rivals = power.filter((_, i) => i !== me);
   return power[me] / (power[me] + rivals.reduce((a, b) => a + b, 0) + 1);

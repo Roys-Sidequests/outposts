@@ -1,6 +1,7 @@
 // Saves the current match so it can be resumed after the app was closed.
 // A match is plain data, so saving is just JSON. Loading trusts nothing: anything that does not look
 // like a playable match is thrown away rather than risking a broken game.
+import { AREAS, areaOf } from './areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
 import { mapById } from './map.js';
 import { isAlive, STATE_VERSION } from './rules.js';
@@ -13,13 +14,24 @@ export const pack = (match, half) => JSON.stringify({ match, half });
 export function unpack(text) {
   try {
     const { match, half } = JSON.parse(text);
-    if (match.version === 4) { // saved before Bombard existed, otherwise the same
-      match.version = STATE_VERSION;
-      for (const player of match.players) player.shots = 0;
-    }
+    upgrade(match);
     return playable(match) ? { match, half: half === true } : null;
   } catch {
     return null;
+  }
+}
+
+/** Saves of the last few versions only miss what did not exist yet. */
+function upgrade(match) {
+  if (match.version === 4) { // before Bombard
+    match.version = 5;
+    for (const player of match.players) player.shots = 0;
+  }
+  if (match.version === 5) { // before forts, areas and new orders on the road
+    match.version = 6;
+    const places = mapById(match.mapId).regions;
+    match.regions.forEach((r, i) => { r.fort = false; r.area = areaOf(match.mapId, places[i].short); });
+    for (const group of match.groups) group.turned = false;
   }
 }
 
@@ -39,9 +51,10 @@ function playable(m) {
   return (
     regions.length === mapById(m.mapId)?.regions.length &&
     regions.every((r, i) => r.id === i && number(r.x) && number(r.y) && atLeast(1, r.r) && atLeast(0, r.troops) && atLeast(0.01, r.rate) && atLeast(1, r.cap) &&
-      Object.hasOwn(SIZES, r.size) && Object.hasOwn(KINDS, r.kind) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
+      Object.hasOwn(SIZES, r.size) && Object.hasOwn(KINDS, r.kind) &&
+      typeof r.fort === 'boolean' && Object.hasOwn(AREAS[m.mapId], r.area) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
     groups.every((g) => isPlayer(g.owner) && isRegion(g.from) && isRegion(g.to) && Number.isInteger(g.count) &&
-      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean') &&
+      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean' && typeof g.turned === 'boolean') &&
     isAlive(m, HUMAN) &&
     players.some((_, i) => i !== HUMAN && isAlive(m, i))
   );

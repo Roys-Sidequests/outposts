@@ -1,5 +1,6 @@
 // Sets up a real map for a match: who starts where, and how strong the neutral places are.
-import { KINDS, MODES, NEUTRAL, SIZES } from './config.js';
+import { areaOf } from './areas.js';
+import { FORT, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
 import { MAPS } from './maps.js';
 import { between, intBetween, random } from './random.js';
 
@@ -28,8 +29,8 @@ function setUp(rng, map, opponents, scale) {
     const j = Math.floor(random(rng) * (i + 1));
     [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
   }
-  const regions = map.regions.map(({ x, y, room, size }, id) => ({
-    id, x, y, size, r: Math.min(32, Math.max(12, room)), ...character(kinds[id], size, scale),
+  const regions = map.regions.map(({ x, y, room, size, short }, id) => ({
+    id, x, y, size, area: areaOf(map.id, short), fort: false, r: Math.min(32, Math.max(12, room)), ...character(kinds[id], size, scale),
     owner: NEUTRAL, troops: Math.round(intBetween(rng, ...SIZES[size].neutral) * scale.neutral),
   }));
   // You start in one of the southernmost places, everyone else as far away as can be, give or take.
@@ -42,5 +43,11 @@ function setUp(rng, map, opponents, scale) {
   }
   // Everybody's first place is an average one, so nobody begins with an advantage.
   starts.forEach((region, owner) => Object.assign(region, character('steady', region.size, scale), { owner, troops: scale.start }));
+  // One fort, or two on a big map, where there is room for it and nobody starts.
+  const sites = regions.filter((r) => r.owner === NEUTRAL && r.r >= 21);
+  for (let i = 0; i < (regions.length > 15 ? 2 : 1); i++) {
+    const [site] = sites.splice(Math.floor(random(rng) * sites.length), 1);
+    Object.assign(site, { fort: true, troops: Math.round(site.troops * FORT.neutral), cap: Math.round((site.cap * FORT.cap) / 5) * 5 });
+  }
   return { id: map.id, width: map.width, height: map.height, regions };
 }
