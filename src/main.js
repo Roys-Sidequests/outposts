@@ -4,6 +4,7 @@ import { createInput } from './input.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
 import { advance, drawBoosts, newMatch } from './match.js';
+import { createMusic } from './music.js';
 import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
 import { applyCommand } from './rules.js';
 import { clearMatch, loadMatch, saveMatch } from './save.js';
@@ -11,6 +12,7 @@ import { clearMatch, loadMatch, saveMatch } from './save.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('board');
 const renderer = createRenderer(canvas);
+const music = createMusic();
 
 let match = null;
 let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
@@ -50,6 +52,7 @@ function show(name) {
   screen = name;
   for (const id of ['start', 'paused', 'end']) $(id).hidden = id !== name;
   $('game').inert = name !== 'game';
+  music.setLively(name === 'game');
   if (name !== 'game') input.cancel();
   if (match) aim(false);
   if (name === 'start') offerResume();
@@ -146,6 +149,13 @@ function listBoosts(box, boosts) {
     return [item];
   }));
 }
+
+// ---------- music ----------
+function showMusic() {
+  for (const button of document.querySelectorAll('.music')) button.setAttribute('aria-pressed', music.on);
+}
+for (const button of document.querySelectorAll('.music')) button.onclick = () => { music.toggle(); showMusic(); };
+showMusic();
 
 // ---------- settings ----------
 const SETTINGS_KEY = 'outposts.settings';
@@ -247,4 +257,4 @@ requestAnimationFrame(frame);
 try { navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch { /* not allowed in some previews */ }
 
 // For automated checks on a developer's own machine only.
-if (location.hostname === 'localhost') window.outposts = { get match() { return match; }, renderer };
+if (location.hostname === 'localhost') window.outposts = { get match() { return match; }, renderer, music };
