@@ -5,7 +5,7 @@
 //   power-ups  -> new command types in applyCommand, and modifiers in growthOf / speedOf
 //   forts      -> a new region kind, handled in growthOf / resolveArrival
 //   sounds     -> listen to the events returned by step(), like the renderer does
-import { GROUP_SPEED, HUMAN, MEET_DISTANCE, NEUTRAL, ROW_GAP, ROWS, SIZES, TROOP_CAP } from './config.js';
+import { DOT_GAP, GROUP_SPEED, HUMAN, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROW_GAP, ROWS, SIZES, TROOP_CAP } from './config.js';
 
 export const STATE_VERSION = 3;
 
@@ -49,6 +49,9 @@ export const pathLength = (a, b) => Math.max(0, Math.hypot(b.x - a.x, b.y - a.y)
 
 /** Seconds until a row reaches its target, including the wait for the rows ahead of it. */
 export const arrivalOf = (group) => group.wait + group.left / GROUP_SPEED;
+
+/** Soldiers side by side in a row, as drawn and as they bump into others. */
+export const dotsIn = (count) => Math.min(ROW_DOTS, count);
 
 /** Splits troops into rows as evenly as possible, fuller rows first: 10 is 2,2,2,2,2 and 12 is 3,3,2,2,2. */
 export function rowsOf(count) {
@@ -151,6 +154,31 @@ export function step(state, dt) {
 export const isAlive = (state, owner) =>
   state.regions.some((r) => r.owner === owner) || state.groups.some((g) => g.owner === owner);
 
+/** The two ends of a row, which stands square to the way it walks. */
+function endsOf(group) {
+  const half = ((dotsIn(group.count) - 1) * DOT_GAP) / 2;
+  return [
+    { x: group.x - group.dy * half, y: group.y + group.dx * half },
+    { x: group.x + group.dy * half, y: group.y - group.dx * half },
+  ];
+}
+
+function pointToLine(p, [a, b]) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+}
+
+/** Do two rows touch anywhere along their width? */
+function touching(a, b) {
+  if (Math.hypot(a.x - b.x, a.y - b.y) > MEET_DISTANCE + ROW_DOTS * DOT_GAP) return false; // nowhere near
+  const [one, two] = [endsOf(a), endsOf(b)];
+  const side = (p, [s, e]) => Math.sign((e.x - s.x) * (p.y - s.y) - (e.y - s.y) * (p.x - s.x));
+  if (side(one[0], two) * side(one[1], two) < 0 && side(two[0], one) * side(two[1], one) < 0) return true;
+  return Math.min(...one.map((p) => pointToLine(p, two)), ...two.map((p) => pointToLine(p, one))) < MEET_DISTANCE;
+}
+
+/** Rows of different players that run into each other fight, wherever each of them was headed. */
 function resolveMeetings(state, events) {
   const { groups } = state;
   for (let i = 0; i < groups.length; i++) {
@@ -158,7 +186,7 @@ function resolveMeetings(state, events) {
       const a = groups[i];
       const b = groups[j];
       if (a.owner === b.owner || a.count === 0 || b.count === 0 || a.wait > 0 || b.wait > 0) continue;
-      if (Math.hypot(a.x - b.x, a.y - b.y) > MEET_DISTANCE) continue;
+      if (!touching(a, b)) continue;
       const result = fight(a.count, b.count);
       a.count = result.attackers;
       b.count = result.defenders;

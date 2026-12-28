@@ -5,11 +5,14 @@ export const HUMAN = 0;
 export const TICK = 1 / 60; // seconds per simulation step
 export const TROOP_CAP = 50; // growth stops here (reinforcements may go above it)
 export const GROUP_SPEED = 24; // units per second
-export const MEET_DISTANCE = 16; // two hostile rows closer than this fight
+export const MEET_DISTANCE = 9; // hostile rows whose soldiers come closer than this fight
 export const START_TROOPS = 10;
 
 // Troops march in droves: always this many rows, one behind the other. 10 troops are 5 rows of 2.
 export const ROWS = 5;
+// A row is never wider than this many soldiers. In a bigger army each one stands for more troops.
+export const ROW_DOTS = 4;
+export const DOT_GAP = 6.5; // map units between two soldiers in a row
 export const ROW_GAP = 0.45; // seconds between two rows
 export const MARCH_TIME = (ROWS - 1) * ROW_GAP; // from the first row to the last
 

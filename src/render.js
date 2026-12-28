@@ -1,7 +1,7 @@
 // Draws a match on a canvas. Only reads the match, never changes it.
-import { NEUTRAL } from './config.js';
+import { DOT_GAP, NEUTRAL } from './config.js';
 import { mapById } from './map.js';
-import { troopsIn } from './rules.js';
+import { dotsIn, troopsIn } from './rules.js';
 
 export const PLAYER_COLORS = ['#4da3ff', '#ff7468', '#ffc94a', '#b993ff'];
 export const NEUTRAL_COLOR = '#3b4554';
@@ -153,7 +153,7 @@ export function createRenderer(canvas) {
     if (named) number(short, region.x, region.y - size * 0.62, 10, color);
   }
 
-  /** Each row of a march is a line of soldiers side by side; the count of those on the road walks in front. */
+  /** Each row of a march is a line of soldiers side by side, at most 4, so big armies stay narrow; the count of those on the road walks in front. */
   function drawTroops(match) {
     const fronts = new Map();
     for (const group of match.groups) {
@@ -161,17 +161,16 @@ export function createRenderer(canvas) {
       const march = fronts.get(group.march);
       if (march) march.total += group.count;
       else fronts.set(group.march, { group, total: group.count });
-      const gap = Math.min(6.5, 82 / Math.max(1, group.count - 1));
-      const size = Math.max(1.5, Math.min(2.9, gap * 0.45));
+      const dots = dotsIn(group.count);
       ctx.beginPath();
-      for (let i = 0; i < group.count; i++) {
-        const side = (i - (group.count - 1) / 2) * gap;
+      for (let i = 0; i < dots; i++) {
+        const side = (i - (dots - 1) / 2) * DOT_GAP;
         const [x, y] = [group.x - group.dy * side, group.y + group.dx * side];
-        ctx.moveTo(x + size, y);
-        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.moveTo(x + 2.9, y);
+        ctx.arc(x, y, 2.9, 0, Math.PI * 2);
       }
       ctx.strokeStyle = INK;
-      ctx.lineWidth = gap > 5 ? 2.4 : 1; // fuller rows need thinner outlines to stay separate soldiers
+      ctx.lineWidth = 2.4;
       ctx.stroke();
       ctx.fillStyle = colorOf(group.owner);
       ctx.fill();

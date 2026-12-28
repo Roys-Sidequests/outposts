@@ -122,6 +122,34 @@ test('hostile groups that meet on the way cancel one for one', () => {
   assert.deepEqual(m.groups.reduce((sum, g) => ({ ...sum, [g.owner]: (sum[g.owner] ?? 0) + g.count }), {}), { 0: 8 });
 });
 
+test('armies whose paths cross fight one for one, even if neither was sent against the other', () => {
+  // Player 0 walks left to right, player 1 top to bottom; their paths cross in the middle.
+  for (const [mine, theirs] of [[100, 60], [10, 10], [3, 40], [20, 1]]) {
+    const m = match([0, mine, 50, 300], [NEUTRAL, 15, 350, 300], [1, theirs, 200, 150], [NEUTRAL, 15, 200, 450]);
+    send(m, 0, [0], 1);
+    send(m, 1, [2], 3);
+    let clashes = 0;
+    while (m.groups.every((g) => g.left > 5)) {
+      clashes += step(m, 1 / 60).filter((e) => e.type === 'clash').length;
+      if (!m.groups.length) break;
+    }
+    const left = (owner) => m.groups.filter((g) => g.owner === owner).reduce((sum, g) => sum + g.count, 0);
+    assert.ok(clashes > 0, `${mine} and ${theirs} met`);
+    assert.equal(mine - left(0), theirs - left(1), 'both lose the same number');
+  }
+});
+
+test('rows fight where their edges touch, and pass when they do not', () => {
+  const pass = (apart) => {
+    const m = match([0, 40, 50, 300], [NEUTRAL, 15, 350, 300], [1, 40, 350, 300 + apart], [NEUTRAL, 15, 50, 300 + apart]);
+    send(m, 0, [0], 1);
+    send(m, 1, [2], 3);
+    return run(m, 9).some((e) => e.type === 'clash');
+  };
+  assert.equal(pass(22), true); // 4 soldiers are 19.5 wide, so these brush past each other
+  assert.equal(pass(40), false);
+});
+
 test('friendly groups pass each other', () => {
   const m = match([0, 20, 50], [0, 12, 350], far);
   send(m, 0, [0], 1);
