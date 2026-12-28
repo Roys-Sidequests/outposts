@@ -17,6 +17,7 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let view = { scale: 1, left: 0, top: 0 };
   let pulses = [];
+  let losses = []; // numbers that float up where a bombardment struck
   let clock = 0;
   const outlines = new Map(); // map id -> one Path2D per place
 
@@ -41,6 +42,11 @@ export function createRenderer(canvas) {
       if (e.type === 'captured') {
         const r = match.regions[e.region];
         pulses.push({ x: r.x, y: r.y, r: r.r, region: r.id, color: colorOf(e.owner), born: clock });
+      } else if (e.type === 'bombarded') {
+        const r = match.regions[e.region];
+        pulses.push({ x: r.x, y: r.y, r: 6, region: r.id, color: TEXT, born: clock });
+        pulses.push({ x: r.x, y: r.y, r: 20, color: colorOf(e.owner), born: clock });
+        losses.push({ x: r.x, y: r.y - 24, text: `-${e.lost}`, born: clock });
       } else if (e.type === 'clash') {
         pulses.push({ x: e.x, y: e.y, r: 9, color: TEXT, born: clock });
       }
@@ -57,7 +63,10 @@ export function createRenderer(canvas) {
     fit(match);
     drawLand(match, drag);
     if (drag) drawAim(match, drag);
-    for (const region of match.regions) drawNumber(region, places(match)[region.id].short);
+    for (const region of match.regions) {
+      const walled = region.owner !== NEUTRAL && match.players[region.owner].boost === 'rampart';
+      drawNumber(region, places(match)[region.id].short, walled);
+    }
     drawTroops(match);
     for (const p of pulses) {
       const age = (clock - p.born) / PULSE;
@@ -66,6 +75,13 @@ export function createRenderer(canvas) {
       ctx.lineWidth = 5 * (1 - age) + 1;
       circle(p.x, p.y, p.r + 26 * (1 - (1 - age) ** 2));
       ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    losses = losses.filter((l) => clock - l.born < 1.2);
+    for (const l of losses) {
+      const age = (clock - l.born) / 1.2;
+      ctx.globalAlpha = Math.min(1, 2 - 2 * age);
+      number(l.text, l.x, l.y - 14 * age, 20, TEXT, SEA);
       ctx.globalAlpha = 1;
     }
   }
@@ -153,7 +169,7 @@ export function createRenderer(canvas) {
   }
 
   /** Name, troops, and below them how fast the place grows (one to three arrows) and its limit. */
-  function drawNumber(region, short) {
+  function drawNumber(region, short, walled) {
     const text = troopsIn(region);
     const color = region.owner === NEUTRAL ? TEXT : INK;
     const edge = colorOf(region.owner);
@@ -162,19 +178,28 @@ export function createRenderer(canvas) {
     const y = region.y + (named ? 1 : -4);
     number(text, region.x, y, size, color, edge);
     if (named) number(short, region.x, y - size * 0.5 - 6, 10, color, edge);
-    drawTraits(region, y + size * 0.36 + 7, color, edge);
+    drawTraits(region, y + size * 0.36 + 7, color, edge, walled);
   }
 
-  function drawTraits(region, y, color, edge) {
+  function drawTraits(region, y, color, edge, walled) {
     const arrows = ARROWS[region.kind];
     ctx.font = `700 10px ${FONT}`;
     const textWidth = ctx.measureText(region.cap).width;
-    let x = region.x - (arrows * 5 + 2 + textWidth) / 2;
+    let x = region.x - (arrows * 5 + 2 + textWidth + (walled ? 10 : 0)) / 2;
     ctx.beginPath();
     for (let i = 0; i < arrows; i++, x += 5) {
       ctx.moveTo(x, y + 3);
       ctx.lineTo(x + 2.2, y - 3);
       ctx.lineTo(x + 4.4, y + 3);
+      ctx.closePath();
+    }
+    if (walled) { // a small shield: this place has the Rampart boost
+      const s = x + 2 + textWidth + 3;
+      ctx.moveTo(s, y - 3.5);
+      ctx.lineTo(s + 7, y - 3.5);
+      ctx.lineTo(s + 7, y);
+      ctx.quadraticCurveTo(s + 6.5, y + 3, s + 3.5, y + 4.5);
+      ctx.quadraticCurveTo(s + 0.5, y + 3, s, y);
       ctx.closePath();
     }
     ctx.lineWidth = 3;
@@ -219,5 +244,5 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { draw, fit, toMap, notice, reset: () => { pulses = []; } };
+  return { draw, fit, toMap, notice, reset: () => { pulses = []; losses = []; } };
 }

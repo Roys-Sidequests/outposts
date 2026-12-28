@@ -1,15 +1,22 @@
 // Glue between map, rules and computer players. Still no browser code.
-import { AI_LEVELS, MODES } from './config.js';
+import { BOOSTS, MODES } from './config.js';
 import { candidateSetups } from './map.js';
 import { MAPS } from './maps.js';
+import { random } from './random.js';
 import { runComputerPlayers } from './ai.js';
 import { createMatch, step, troopsIn } from './rules.js';
 
-export function newMatch({ mapId = MAPS[0].id, mode = 'standard', boost = 'none', opponents, difficulty, seed = (Math.random() * 2 ** 31) | 0 }) {
+/** A boost for each rival, all different, drawn from the list you choose from yourself. */
+export function drawBoosts(count, seed = (Math.random() * 2 ** 31) | 0) {
+  const rng = { seed };
+  const left = Object.keys(BOOSTS).filter((id) => id !== 'none');
+  return Array.from({ length: count }, () => left.splice(Math.floor(random(rng) * left.length), 1)[0]);
+}
+
+export function newMatch({ mapId = MAPS[0].id, mode = 'standard', boost = 'none', opponents, difficulty, seed = (Math.random() * 2 ** 31) | 0, rivalBoosts = drawBoosts(opponents, seed) }) {
   const map = fairestSetup(candidateSetups({ seed, opponents, mapId, mode }), opponents, mode);
   const levels = [null, ...Array(opponents).fill(difficulty)];
-  const boosts = levels.map((level) => (level ? AI_LEVELS[level].boost : boost));
-  const match = createMatch({ map, levels, boosts, mode, difficulty, seed });
+  const match = createMatch({ map, levels, boosts: [boost, ...rivalBoosts], mode, difficulty, seed });
   // A short, uneven head start so the computers do not all move in the first instant.
   match.players.forEach((p, i) => { p.nextThink = 1 + i * 0.4; });
   return match;

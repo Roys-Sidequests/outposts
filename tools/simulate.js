@@ -1,7 +1,7 @@
 // Plays many matches without a screen, to check balance and match length.
 // Seat 0 is played by a stand-in for a decent human: quick, but not perfect.
 // Usage: node tools/simulate.js [matches] [difficulty] [opponents] [map or any] [mode] [boost]
-// The stand-in uses the No limit boost unless told otherwise.
+// The stand-in uses the No limit boost unless told otherwise; rivals draw theirs at random.
 import { AI_LEVELS } from '../src/config.js';
 import { MAPS } from '../src/maps.js';
 import { advance, newMatch } from '../src/match.js';

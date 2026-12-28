@@ -2,7 +2,7 @@
 import { HUMAN } from './config.js';
 import { regionAt } from './shapes.js';
 
-export function createInput(canvas, { toMap, getMatch, isActive, onSend }) {
+export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAiming, onShot }) {
   let drag = null; // { pointer, sources: [ids], target: id|null, x, y }
 
   /** Own regions the finger crossed between two readings, in order. A quick swipe must not skip any.
@@ -32,6 +32,11 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend }) {
   canvas.addEventListener('pointerdown', (event) => {
     if (drag || !isActive()) return;
     const p = toMap(event.clientX, event.clientY);
+    if (isAiming()) { // the Bombard button is on: this tap picks its target
+      const over = regionAt(getMatch(), p);
+      onShot(over ? over.id : null);
+      return;
+    }
     const start = regionAt(getMatch(), p);
     if (start?.owner !== HUMAN) return;
     canvas.setPointerCapture(event.pointerId);

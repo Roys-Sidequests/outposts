@@ -17,7 +17,6 @@ export const DOT_GAP = 6.5; // map units between two soldiers in a row
 export const GROWTH = {
   bend: 0.5, // share of the limit where growth starts to slow down
   slowest: 0.25, // share of full speed left when a place is almost full
-  overLimit: 0.25, // share of full speed past the limit, only with the No limit boost
 };
 
 // Every place has its own growth (troops per second) and limit: what its kind gives, times its size.
@@ -39,16 +38,19 @@ export const MODES = {
   extended: { name: 'Extended', text: 'About 5 minutes, with bigger armies.', start: 150, rate: 2, cap: 5, neutral: 18, unit: 11, settle: 150, pace: 1.5 },
 };
 
-// One boost per player per match. Later ones (Rampart, Forced March, Bombard, War Drums) join this list.
+// One boost per player per match, human and computer alike. Whatever a boost leaves out works as usual.
 export const BOOSTS = {
   none: { name: 'None', text: 'No boost for you this match.' },
-  nolimit: { name: 'No limit', text: 'Your places keep growing past their limit, slowly.' },
+  nolimit: { name: 'No limit', text: 'Full growth up to the limit, half speed past it.', slowest: 0.95, overLimit: 0.5 },
+  rampart: { name: 'Rampart', text: 'Attackers lose 5 troops for every 4 you lose.', armor: 1.25 },
+  march: { name: 'Forced March', text: 'Your troops walk 30% faster.', speed: 1.3 },
+  drums: { name: 'War Drums', text: 'Your places grow 10% faster, up to their limit.', growth: 1.1 },
+  bombard: { name: 'Bombard', text: 'Twice a match, halve the troops in a rival place.', shots: 2, damage: 0.5 },
 };
 
 // How each difficulty *thinks*. Nothing here changes the rules: no extra troops, growth or speed.
-// `boost` is the boost it picks before the match, from the same list as everybody else.
 export const AI_LEVELS = {
-  easy: { boost: 'none', think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false },
-  normal: { boost: 'nolimit', think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true },
-  hard: { boost: 'nolimit', think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, lookahead: { seconds: 18, candidates: 6 } },
+  easy: { think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false },
+  normal: { think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true },
+  hard: { think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, lookahead: { seconds: 18, candidates: 6 } },
 };

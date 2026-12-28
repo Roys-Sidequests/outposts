@@ -23,9 +23,14 @@
         <span id="clock" class="clock">0:00</span>
       </header>
       <canvas id="board" aria-label="Map"></canvas>
+      <p id="tip" class="tip" role="status" hidden>Tap a rival place to bombard it</p>
       <footer class="bottom">
         <button id="amount" class="amount" type="button" aria-label="Troops to send: all">
           <span data-amount="half">Half</span><span data-amount="all">All</span>
+        </button>
+        <button id="bombard" class="bombard" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></g></svg>
+          <span id="shots"></span>
         </button>
         <button id="pause" class="pause" type="button" aria-label="Pause">
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>
@@ -65,17 +70,19 @@
         <div class="choice" id="mode"></div>
       </div>
       <p class="hint" id="mode-text"></p>
-      <div class="setting" role="radiogroup" aria-labelledby="boost-label">
+      <div class="setting wide" role="radiogroup" aria-labelledby="boost-label">
         <span class="label" id="boost-label">Boost</span>
         <div class="choice" id="boost"></div>
       </div>
-      <p class="hint" id="boost-text"></p>
+      <p class="hint wide" id="boost-text"></p>
+      <p class="boosts" id="rival-boosts"></p>
       <button id="play" class="primary" type="button">Play</button>
     </section>
 
     <section id="paused" class="screen veil" aria-label="Paused" hidden>
       <h2>Paused</h2>
-      <p class="lead">Under each troop number: more arrows mean faster growth, and the small number is the limit. Growth slows down past half the limit.</p>
+      <p class="lead">Under each troop number: more arrows mean faster growth, and the small number is the limit. Growth slows down past half the limit. A shield means Rampart.</p>
+      <p class="boosts" id="match-boosts"></p>
       <button id="resume" class="primary" type="button">Resume</button>
       <button id="restart" type="button">Restart</button>
       <button id="quit" type="button">Quit</button>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROWTH, MARCH_TIME, NEUTRAL } from '../src/config.js';
+import { BOOSTS, MARCH_TIME, NEUTRAL } from '../src/config.js';
 import { applyCommand, createMatch, fight, grown, rowsOf, step, troopsIn } from '../src/rules.js';
 
 /** A small hand-made match. Each region is [owner, troops, x, y, changes]. Nothing grows unless a test says so. */
@@ -176,11 +176,11 @@ test('growth is at full speed up to half the limit, then slows down and stops at
   assert.ok(at(60) < 100 && at(100) === 100 && at(1000) === 100);
 });
 
-test('with the No limit boost a place grows on past its limit, much more slowly', () => {
+test('with the No limit boost a place grows on past its limit, more slowly', () => {
   const m = match([0, 100, 50, 100, { rate: 2, cap: 100 }], [1, 100, 350, 100, { rate: 2, cap: 100 }], far);
   m.players[0].boost = 'nolimit';
   run(m, 20);
-  assert.ok(Math.abs(m.regions[0].troops - (100 + 20 * 2 * GROWTH.overLimit)) < 0.001);
+  assert.ok(Math.abs(m.regions[0].troops - (100 + 20 * 2 * BOOSTS.nolimit.overLimit)) < 0.001);
   assert.equal(m.regions[1].troops, 100);
 });
 
@@ -247,4 +247,85 @@ test('you lose when you have no regions and no troops left', () => {
   run(m, 10);
   assert.equal(m.status, 'lost');
   assert.equal(troopsIn(m.regions[0]) > 0, true);
+});
+
+/** Gives a player of a hand-made match a boost, as createMatch would. */
+const boost = (m, owner, id) => Object.assign(m.players[owner], { boost: id, shots: BOOSTS[id].shots ?? 0 });
+
+test('No limit: full speed nearly all the way up to the limit', () => {
+  const m = match([0, 0, 50, 100, { rate: 2, cap: 100 }], [1, 0, 350, 100, { rate: 2, cap: 100 }], far);
+  boost(m, 0, 'nolimit');
+  run(m, 50);
+  assert.ok(m.regions[0].troops > 95 && m.regions[1].troops < 90);
+});
+
+test('War Drums: grows faster, but not past the limit', () => {
+  const m = match([0, 0, 50, 100, { rate: 1, cap: 100 }], far);
+  boost(m, 0, 'drums');
+  assert.ok(Math.abs(grown(m, m.regions[0], 0, 10) - 10 * BOOSTS.drums.growth) < 1e-9);
+  assert.equal(grown(m, m.regions[0], 0, 9999), 100);
+});
+
+test('Forced March: arrives sooner, but everybody still takes 5 seconds to leave', () => {
+  const firstHit = (id) => {
+    const m = match([0, 20, 50], [NEUTRAL, 500, 350], far);
+    boost(m, 0, id);
+    send(m, 0, [0], 1);
+    run(m, 4.9);
+    assert.ok(troopsIn(m.regions[0]) > 0);
+    while (m.regions[1].troops === 500) step(m, 1 / 60);
+    return m.time;
+  };
+  assert.ok(Math.abs(firstHit('none') / firstHit('march') - BOOSTS.march.speed) < 0.02);
+});
+
+test('Rampart: 5 attackers fall for every 4 defenders, whatever the size of the rows', () => {
+  const attack = (attackers) => {
+    const m = match([1, attackers, 50], [0, 40, 150], [0, 1, 350, 550], far);
+    boost(m, 0, 'rampart');
+    send(m, 1, [0], 1);
+    run(m, 12);
+    return m.regions[1];
+  };
+  assert.deepEqual([attack(25).owner, Math.round(attack(25).troops)], [0, 20]);
+  assert.equal(attack(48).owner, 0);
+  assert.equal(attack(52).owner, 1);
+  const beaten = attack(100);
+  assert.ok(beaten.owner === 1 && Math.abs(beaten.troops - 50) <= 2, String(beaten.troops));
+  assert.ok(Number.isInteger(beaten.troops));
+});
+
+test('Rampart protects places only, not troops on the road, and not your targets', () => {
+  const m = match([0, 20, 50], [1, 12, 350], far);
+  boost(m, 0, 'rampart');
+  send(m, 0, [0], 1);
+  send(m, 1, [1], 0);
+  while (m.groups.some((g) => g.owner === 1)) step(m, 1 / 60);
+  assert.equal(m.groups.reduce((sum, g) => sum + g.count, 0), 8);
+});
+
+test('Bombard: wipes out half the troops in a rival place, twice a match, and never captures', () => {
+  const m = match([0, 20, 50], [1, 41, 150], [NEUTRAL, 10, 350], far);
+  const fire = (to, owner = 0) => applyCommand(m, { type: 'bombard', owner, to });
+  assert.deepEqual(fire(1), [], 'only with the boost');
+  boost(m, 0, 'bombard');
+  for (const to of [0, 2, 99]) assert.deepEqual(fire(to), [], 'not your own, not neutral, not nowhere');
+  assert.equal(m.players[0].shots, 2, 'a shot that cannot be fired is not used up');
+  assert.deepEqual(fire(1), [{ type: 'bombarded', region: 1, owner: 0, lost: 21 }]);
+  assert.equal(m.regions[1].troops, 20);
+  fire(1);
+  assert.deepEqual([m.regions[1].owner, m.regions[1].troops, m.players[0].shots], [1, 10, 0]);
+  assert.deepEqual(fire(1), []);
+});
+
+test('Bombard also hits those still waiting to leave: nobody is counted twice', () => {
+  const m = match([1, 40, 50], [NEUTRAL, 500, 350], far);
+  boost(m, 0, 'bombard');
+  m.regions.push({ ...m.regions[1], id: 3, x: 50, y: 500, owner: 0, troops: 5 });
+  send(m, 1, [0], 1);
+  run(m, 2);
+  const inside = troopsIn(m.regions[0]);
+  applyCommand(m, { type: 'bombard', owner: 0, to: 0 });
+  run(m, 4);
+  assert.equal(m.groups.reduce((sum, g) => sum + g.count, 0), 40 - Math.ceil(inside / 2));
 });

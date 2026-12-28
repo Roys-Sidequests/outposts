@@ -2,12 +2,12 @@
 // The whole match is one JSON-friendly object, which is what makes saving and testing simple.
 //
 // Where later features plug in:
-//   power-ups  -> new command types in applyCommand, and modifiers in grown / speedOf
+//   boosts     -> an entry in BOOSTS; its effects are read in grown, speedOf, strike and bombard
 //   forts      -> a new region kind, handled in grown / resolveArrival
 //   sounds     -> listen to the events returned by step(), like the renderer does
-import { DOT_GAP, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
+import { BOOSTS, DOT_GAP, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export function createMatch({ map, levels, boosts = [], mode = 'standard', difficulty, seed }) {
   return {
@@ -25,14 +25,22 @@ export function createMatch({ map, levels, boosts = [], mode = 'standard', diffi
     nextGroupId: 1,
     nextMarchId: 1,
     // players[i].level is null for a human, otherwise a key of AI_LEVELS.
-    players: levels.map((level, i) => ({ level, boost: boosts[i] ?? 'none', nextThink: 0 })),
+    players: levels.map((level, i) => {
+      const boost = boosts[i] ?? 'none';
+      return { level, boost, shots: BOOSTS[boost].shots ?? 0, nextThink: 0 };
+    }),
   };
 }
+
+const boostOf = (state, owner) => (owner === NEUTRAL ? BOOSTS.none : BOOSTS[state.players[owner].boost]);
 
 /** Troops a place has after growing undisturbed for some seconds, if `owner` holds it. */
 export function grown(state, region, troops, seconds, owner = region.owner) {
   if (owner === NEUTRAL) return troops;
-  const { rate, cap } = region;
+  const boost = boostOf(state, owner);
+  const { cap } = region;
+  const rate = region.rate * (boost.growth ?? 1);
+  const slowest = boost.slowest ?? GROWTH.slowest;
   const bend = cap * GROWTH.bend;
   let left = seconds;
   if (troops < bend) {
@@ -42,16 +50,19 @@ export function grown(state, region, troops, seconds, owner = region.owner) {
   }
   if (troops < cap) {
     // From here the speed falls evenly with every troop added, down to the slowest speed at the limit.
-    const drop = (rate * (1 - GROWTH.slowest)) / (cap - bend);
+    const drop = (rate * (1 - slowest)) / (cap - bend);
     const still = bend + rate / drop; // where it would come to rest if there were no limit
     const time = Math.log((still - troops) / (still - cap)) / drop;
     if (left < time) return still - (still - troops) * Math.exp(-drop * left);
     [troops, left] = [cap, left - time];
   }
-  return state.players[owner].boost === 'nolimit' ? troops + rate * GROWTH.overLimit * left : troops;
+  return boost.overLimit ? troops + rate * boost.overLimit * left : troops;
 }
 
-export const speedOf = (state, group) => GROUP_SPEED;
+export const speedOf = (state, owner) => GROUP_SPEED * (boostOf(state, owner).speed ?? 1);
+
+/** How many attackers one defender of this owner takes down. */
+export const armorOf = (state, owner) => boostOf(state, owner).armor ?? 1;
 
 /** Whole troops in a region: the number shown on screen, and the number that fights. */
 export const troopsIn = (region) => Math.floor(region.troops + 1e-9);
@@ -71,7 +82,7 @@ const doorstep = (region) => region.r / 2;
 export const pathLength = (a, b) => Math.max(0, Math.hypot(b.x - a.x, b.y - a.y) - doorstep(a) - doorstep(b));
 
 /** Seconds until a row reaches its target, including the wait for the rows ahead of it. */
-export const arrivalOf = (group) => group.wait + group.left / GROUP_SPEED;
+export const arrivalOf = (state, group) => group.wait + group.left / speedOf(state, group.owner);
 
 /** Soldiers side by side in a row, as drawn and as they bump into others. */
 export const dotsIn = (count) => Math.min(ROW_DOTS, count);
@@ -88,15 +99,36 @@ export function fight(attackers, defenders) {
   return { attackers: attackers - lost, defenders: defenders - lost };
 }
 
+/** Attackers hit a place that has `troops` (part-grown ones included). Returns who holds it now, with how many. */
+export function strike(state, owner, troops, attacker, count) {
+  const needed = Math.floor(troops + 1e-9) * armorOf(state, owner);
+  // Winning always leaves at least one soldier to hold the place.
+  if (count > needed) return { owner: attacker, troops: Math.max(1, Math.floor(count - needed + 1e-9)) };
+  return { owner, troops: Math.max(0, troops - count / armorOf(state, owner)) };
+}
+
 /** Everything a player can do goes through here, human and computer alike. */
 export function applyCommand(state, command) {
   if (state.status !== 'playing') return [];
   switch (command.type) {
     case 'send':
       return send(state, command);
+    case 'bombard':
+      return bombard(state, command);
     default:
       throw new Error(`Unknown command: ${command.type}`);
   }
+}
+
+/** The Bombard boost: wipes out part of the troops in a rival's place. It never captures anything. */
+function bombard(state, { owner, to }) {
+  const player = state.players[owner];
+  const target = state.regions[to];
+  if (!target || !(player.shots > 0) || target.owner === owner || target.owner === NEUTRAL) return [];
+  player.shots--;
+  const lost = Math.ceil(troopsIn(target) * BOOSTS.bombard.damage);
+  target.troops -= lost;
+  return [{ type: 'bombarded', region: to, owner, lost }];
 }
 
 function send(state, { owner, from, to, half }) {
@@ -159,7 +191,7 @@ export function step(state, dt) {
       group.wait = Math.max(0, group.wait - dt);
       if (group.wait === 0) depart(state, group);
     }
-    const move = Math.min(group.left, speedOf(state, group) * walking);
+    const move = Math.min(group.left, speedOf(state, group.owner) * walking);
     group.x += group.dx * move;
     group.y += group.dy * move;
     group.left -= move;
@@ -231,17 +263,13 @@ function resolveArrival(state, group, events) {
     region.troops += group.count;
     events.push({ type: 'reinforced', region: region.id, owner: group.owner });
   } else {
-    const defenders = troopsIn(region);
-    const result = fight(group.count, defenders);
-    if (result.attackers > 0) {
-      const previous = region.owner;
-      region.owner = group.owner;
-      region.troops = result.attackers;
+    const previous = region.owner;
+    Object.assign(region, strike(state, region.owner, region.troops, group.owner, group.count));
+    if (region.owner === group.owner) {
       // Rows that had not left yet fell with the region.
       for (const g of state.groups) if (g.from === region.id && g.wait > 0) g.count = 0;
       events.push({ type: 'captured', region: region.id, owner: group.owner, previous });
     } else {
-      region.troops -= defenders - result.defenders;
       events.push({ type: 'hit', region: region.id, owner: group.owner });
     }
   }

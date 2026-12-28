@@ -13,6 +13,10 @@ export const pack = (match, half) => JSON.stringify({ match, half });
 export function unpack(text) {
   try {
     const { match, half } = JSON.parse(text);
+    if (match.version === 4) { // saved before Bombard existed, otherwise the same
+      match.version = STATE_VERSION;
+      for (const player of match.players) player.shots = 0;
+    }
     return playable(match) ? { match, half: half === true } : null;
   } catch {
     return null;
@@ -28,7 +32,8 @@ function playable(m) {
   if (!Object.hasOwn(AI_LEVELS, m.difficulty) || !Object.hasOwn(MODES, m.mode)) return false;
   const { players, regions, groups } = m;
   if (players.length < 2 || players.length > 4) return false;
-  if (!players.every((p, i) => number(p.nextThink) && Object.hasOwn(BOOSTS, p.boost) && (i === HUMAN ? p.level === null : Object.hasOwn(AI_LEVELS, p.level)))) return false;
+  if (!players.every((p, i) => number(p.nextThink) && Object.hasOwn(BOOSTS, p.boost) &&
+    Number.isInteger(p.shots) && p.shots >= 0 && p.shots <= (BOOSTS[p.boost].shots ?? 0) && (i === HUMAN ? p.level === null : Object.hasOwn(AI_LEVELS, p.level)))) return false;
   const isPlayer = (owner) => Number.isInteger(owner) && owner >= 0 && owner < players.length;
   const isRegion = (id) => Number.isInteger(id) && id >= 0 && id < regions.length;
   return (

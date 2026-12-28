@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { decide } from '../src/ai.js';
 import { AI_LEVELS, BOOSTS, HUMAN, MODES, NEUTRAL } from '../src/config.js';
 import { MAPS } from '../src/maps.js';
-import { advance, newMatch } from '../src/match.js';
+import { advance, drawBoosts, newMatch } from '../src/match.js';
 import { inside, regionAt } from '../src/shapes.js';
 
 test('every map can be played: right starts, sensible troops, all outlines in place', () => {
@@ -33,13 +33,17 @@ test('every map can be played: right starts, sensible troops, all outlines in pl
 
 for (const difficulty of Object.keys(AI_LEVELS)) {
   test(`${difficulty} computer players only make moves a human could make`, () => {
-    const match = newMatch({ opponents: 3, difficulty, seed: 7 });
+    const match = newMatch({ opponents: 3, difficulty, rivalBoosts: ['bombard', 'bombard', 'bombard'], seed: 7 });
     let moves = 0;
     for (let i = 0; i < 60 * 60 && match.status === 'playing'; i++) {
       if (i % 60 === 0) {
         for (let me = 1; me <= 3; me++) {
           for (const c of decide(structuredClone(match), me, AI_LEVELS[difficulty])) {
             moves++;
+            if (c.type === 'bombard') {
+              assert.ok(c.owner === me && ![me, NEUTRAL].includes(match.regions[c.to].owner) && match.players[me].shots > 0);
+              continue;
+            }
             assert.deepEqual(Object.keys(c).sort(), ['from', 'half', 'owner', 'to', 'type']);
             assert.ok(c.type === 'send' && c.owner === me && c.from.every((id) => match.regions[id].owner === me));
           }
@@ -51,9 +55,15 @@ for (const difficulty of Object.keys(AI_LEVELS)) {
   });
 }
 
-test('you get the boost you picked, and computer players get one from the same list', () => {
-  const match = newMatch({ opponents: 2, difficulty: 'normal', boost: 'nolimit', seed: 3 });
-  assert.deepEqual(match.players.map((p) => p.boost), ['nolimit', 'nolimit', 'nolimit']);
+test('you get the boost you picked, and each rival a different one from the same list', () => {
+  const match = newMatch({ opponents: 2, difficulty: 'normal', boost: 'nolimit', rivalBoosts: ['bombard', 'march'], seed: 3 });
+  assert.deepEqual(match.players.map((p) => [p.boost, p.shots]), [['nolimit', 0], ['bombard', 2], ['march', 0]]);
   assert.equal(newMatch({ opponents: 1, difficulty: 'easy', seed: 3 }).players[0].boost, 'none');
-  for (const level of Object.values(AI_LEVELS)) assert.ok(Object.hasOwn(BOOSTS, level.boost));
+  const seen = new Set();
+  for (let seed = 0; seed < 60; seed++) {
+    const drawn = drawBoosts(3, seed);
+    assert.equal(new Set(drawn).size, 3);
+    drawn.forEach((id) => seen.add(id));
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(BOOSTS).filter((id) => id !== 'none').sort());
 });

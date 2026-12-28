@@ -30,6 +30,15 @@ for (const difficulty of ['easy', 'normal', 'hard']) {
   });
 }
 
+test('a match saved by the previous version can still be resumed', () => {
+  const match = midMatch();
+  match.players.forEach((p) => { p.boost = 'nolimit'; p.shots = 0; });
+  const old = structuredClone(match);
+  old.version = 4;
+  old.players.forEach((p) => { delete p.shots; });
+  assert.deepEqual(unpack(pack(old, false)).match, match);
+});
+
 test('a finished match is not offered again', () => {
   assert.equal(unpack(pack({ ...midMatch(), status: 'won' }, false)), null);
 });
@@ -59,6 +68,8 @@ test('damaged or outdated saves are refused instead of crashing', () => {
   spoil((m) => { m.mode = 'endless'; });
   spoil((m) => { m.players[0].boost = 'toString'; });
   spoil((m) => { delete m.groups[0].all; });
+  spoil((m) => { m.players[0].shots = 2; });
+  spoil((m) => { m.players[1].shots = -1; });
   spoil((m) => { m.regions.pop(); m.groups[0].to = m.regions.length; });
   spoil((m) => { m.groups[0].count = 0; });
   spoil((m) => { m.players[1].level = 'toString'; });

@@ -73,6 +73,16 @@ h1 { font-size: 46px; line-height: 1.1; font-weight: 700; }
 h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .lead { color: var(--quiet); margin-bottom: 14px; text-wrap: pretty; }
 .saved { display: grid; gap: 10px; margin-bottom: 14px; }
+.hint.wide { margin-left: 0; }
+#boost { display: grid; grid-template-columns: repeat(3, 1fr); }
+#boost span { font-size: clamp(13px, 3.8vw, 16px); white-space: nowrap; }
+.boosts { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; margin-bottom: 4px; }
+.boosts b { font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+.boosts b::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+.bombard { display: flex; align-items: center; gap: 6px; padding: 0 14px; }
+.bombard[aria-pressed=true] { background: var(--text); color: var(--ink); }
+.bombard:disabled { opacity: .4; }
+.tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 #saved-info { font-size: 15px; }
 .setting { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
 .setting.wide { grid-template-columns: 1fr; gap: 6px; }
@@ -107,6 +117,18 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   .lead { margin-bottom: 6px; }
   .saved { margin-bottom: 6px; gap: 6px; }
   .choice span { height: 40px; }
+  .choice { gap: 6px; }
   #start button { min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .power i { transition: none; } }
+@media (max-height: 640px) {
+  #start { gap: 5px; overflow-y: auto; justify-content: safe center; }
+  #start .choice span { height: 35px; }
+  #start button { min-height: 44px; }
+  #start h1 { font-size: 26px; }
+  #start .label { font-size: 15px; }
+  #start .setting.wide { gap: 3px; }
+  #howto { font-size: 14px; }
+  #mode-text { display: none; }
+  .boosts, .lead, .saved { margin-bottom: 2px; }
+}

@@ -3,7 +3,7 @@ import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { createInput } from './input.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
-import { advance, newMatch } from './match.js';
+import { advance, drawBoosts, newMatch } from './match.js';
 import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
 import { applyCommand } from './rules.js';
 import { clearMatch, loadMatch, saveMatch } from './save.js';
@@ -15,6 +15,7 @@ const renderer = createRenderer(canvas);
 let match = null;
 let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
 let half = false;
+let aiming = false; // the Bombard button is on, waiting for a target
 let lastFrame = 0;
 let owed = 0; // time not yet simulated
 let endTimer = 0;
@@ -24,7 +25,25 @@ const input = createInput(canvas, {
   getMatch: () => match,
   isActive: () => screen === 'game' && match.status === 'playing',
   onSend: (from, to) => renderer.notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half }), match),
+  isAiming: () => aiming,
+  onShot(to) {
+    const events = to === null ? [] : applyCommand(match, { type: 'bombard', owner: HUMAN, to });
+    renderer.notice(events, match);
+    if (events.length || to === null || match.regions[to].owner === HUMAN) aim(false); // a tap elsewhere calls it off
+  },
 });
+
+function aim(value) {
+  aiming = value;
+  const { boost, shots } = match.players[HUMAN];
+  const button = $('bombard');
+  button.hidden = boost !== 'bombard';
+  button.disabled = shots === 0;
+  button.setAttribute('aria-pressed', aiming);
+  button.setAttribute('aria-label', `Bombard, ${shots} left`);
+  $('shots').textContent = shots;
+  $('tip').hidden = !aiming;
+}
 
 // ---------- screens ----------
 function show(name) {
@@ -32,7 +51,10 @@ function show(name) {
   for (const id of ['start', 'paused', 'end']) $(id).hidden = id !== name;
   $('game').inert = name !== 'game';
   if (name !== 'game') input.cancel();
+  if (match) aim(false);
   if (name === 'start') offerResume();
+  if (name === 'start') drawRivals();
+  if (name === 'paused') listBoosts($('match-boosts'), match.players.map((p) => p.boost));
 }
 
 function play(settings) {
@@ -91,19 +113,38 @@ function finish() {
 }
 
 // Restart and Play again repeat the match on screen, whatever is picked on the start screen.
-const sameAgain = () => play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, opponents: match.players.length - 1, difficulty: match.difficulty });
-$('play').onclick = () => play(readSettings());
+const sameAgain = () => play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty });
+$('play').onclick = () => play({ ...readSettings(), rivalBoosts: nextBoosts });
 $('again').onclick = sameAgain;
 $('restart').onclick = sameAgain;
 $('resume').onclick = () => show('game');
 $('pause').onclick = pause;
 $('quit').onclick = $('home').onclick = () => { match = null; clearMatch(); show('start'); };
+$('bombard').onclick = () => aim(!aiming);
 $('amount').onclick = () => setHalf(!half);
 
 function setHalf(value) {
   half = value;
   $('amount').setAttribute('aria-label', `Troops to send: ${half ? 'half' : 'all'}`);
   for (const span of $('amount').children) span.classList.toggle('on', (span.dataset.amount === 'half') === half);
+}
+
+// ---------- boosts ----------
+// Rivals draw theirs before the match, so you can see them while picking your own.
+let nextBoosts = [];
+function drawRivals() {
+  nextBoosts = drawBoosts(Number(chosen('opponents').value));
+  listBoosts($('rival-boosts'), [null, ...nextBoosts]);
+}
+/** One colored dot and name per player; null leaves a player out. */
+function listBoosts(box, boosts) {
+  box.replaceChildren(...(boosts[HUMAN] ? [] : ['Rivals:']), ...boosts.flatMap((id, owner) => {
+    if (!id) return [];
+    const item = document.createElement('b');
+    item.style.setProperty('--dot', PLAYER_COLORS[owner]);
+    item.textContent = (owner === HUMAN ? 'You: ' : '') + BOOSTS[id].name;
+    return [item];
+  }));
 }
 
 // ---------- settings ----------
@@ -133,6 +174,7 @@ function explain() {
   $('boost-text').textContent = BOOSTS[chosen('boost').value].text;
 }
 $('mode').onchange = $('boost').onchange = explain;
+$('opponents').onchange = drawRivals;
 function restoreSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {}; } catch { /* use the defaults */ }
