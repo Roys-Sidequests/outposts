@@ -1,7 +1,7 @@
 // Computer players. They only look at what is on screen and only return commands a human could give.
 import { AI_LEVELS, GROUP_SPEED, MARCH_TIME, NEUTRAL, SIZES, TROOP_CAP } from './config.js';
 import { between, random } from './random.js';
-import { applyCommand, arrivalOf, growthOf, pathLength, step, troopsIn } from './rules.js';
+import { applyCommand, arrivalOf, freeTroops, growthOf, leaving, pathLength, step, troopsIn } from './rules.js';
 
 /** Let every computer player whose thinking time has come act. */
 export function runComputerPlayers(state) {
@@ -23,7 +23,8 @@ const eta = (a, b) => pathLength(a, b) / GROUP_SPEED;
 
 /** Who will hold a region, with how many troops, `t` seconds from now, given the groups on their way. */
 export function forecast(state, region, t, groups = state.groups) {
-  let { owner, troops } = region;
+  let { owner } = region;
+  let troops = Math.max(0, region.troops - leaving(state, region));
   let now = 0;
   const grow = (until) => {
     if (owner !== NEUTRAL && troops < TROOP_CAP) {
@@ -73,7 +74,7 @@ function defend(state, me, level, mine, busy, send) {
     busy.add(region.id); // keep its garrison at home
     const last = Math.max(...hostile.map(arrivalOf));
     const helpers = mine
-      .filter((r) => r !== region && !busy.has(r.id) && troopsIn(r) >= 4)
+      .filter((r) => r !== region && !busy.has(r.id) && freeTroops(state, r) >= 4)
       .sort((a, b) => eta(a, region) - eta(b, region));
     const sent = [];
     let help = 0;
@@ -81,7 +82,7 @@ function defend(state, me, level, mine, busy, send) {
       const outcome = forecast(state, region, Math.max(last, eta(helper, region)) + 0.05);
       if (outcome.owner === me && help === 0) break; // it will hold on its own
       sent.push(helper);
-      help += troopsIn(helper);
+      help += freeTroops(state, helper);
       if (help > outcome.troops + level.margin) {
         send(sent, region);
         break;
@@ -92,7 +93,7 @@ function defend(state, me, level, mine, busy, send) {
 }
 
 function findAttacks(state, me, level, mine, busy, commands) {
-  const ready = mine.filter((r) => !busy.has(r.id) && troopsIn(r) >= 3);
+  const ready = mine.filter((r) => !busy.has(r.id) && freeTroops(state, r) >= 3);
   if (!ready.length) return [];
   const visible = level.foresight ? state.groups : state.groups.filter((g) => g.owner === me);
   // Full regions are wasting their growth. Once most of ours are full, stop being careful and let as
@@ -115,7 +116,7 @@ function findAttacks(state, me, level, mine, busy, commands) {
     let strength = 0;
     for (const source of [...ready].sort((a, b) => eta(a, target) - eta(b, target)).slice(0, maxSources)) {
       sources.push(source);
-      strength += troopsIn(source);
+      strength += freeTroops(state, source);
       const time = eta(source, target) + MARCH_TIME; // when the last row is in
       // Patience: somebody else is about to hit this region, so arrive after them, not before.
       if (level.patience && rivals.some((g) => arrivalOf(g) > eta(source, target) - 0.3)) continue;
@@ -124,7 +125,7 @@ function findAttacks(state, me, level, mine, busy, commands) {
       // Against a rival, wait until clearly stronger: they can send help too.
       const need = outcome.troops * (target.owner === NEUTRAL ? 1 : edge) + level.margin + 1;
       if (strength < need) continue;
-      const half = sources.reduce((sum, r) => sum + Math.floor(troopsIn(r) / 2), 0) >= need;
+      const half = sources.reduce((sum, r) => sum + Math.floor(freeTroops(state, r) / 2), 0) >= need;
       if (!half && random(state) < guard && sources.some((r) => exposed(state, me, r, target))) continue;
       let score = SIZES[target.size].growth / (need + time * 2 + 2);
       if (target.owner !== NEUTRAL) score *= 1.5; // also takes growth away from a rival
@@ -175,7 +176,7 @@ function bestByLookahead(state, me, level, plans, already) {
 function standing(state, me) {
   const power = state.players.map(() => 0);
   for (const r of state.regions) if (r.owner !== NEUTRAL) power[r.owner] += r.troops + SIZES[r.size].growth * 15;
-  for (const g of state.groups) power[g.owner] += g.count;
+  for (const g of state.groups) if (g.wait === 0) power[g.owner] += g.count;
   const rivals = power.filter((_, i) => i !== me);
   return power[me] / (power[me] + rivals.reduce((a, b) => a + b, 0) + 1);
 }
@@ -195,7 +196,7 @@ function regroup(state, me, mine, busy, send) {
   if (!enemies.length || mine.length < 2) return;
   const danger = (r) => Math.min(...enemies.map((e) => eta(r, e)));
   const front = mine.reduce((a, b) => (danger(b) < danger(a) ? b : a));
-  const back = mine.find((r) => r !== front && !busy.has(r.id) && r.troops >= 30 && danger(r) > danger(front) + 1);
+  const back = mine.find((r) => r !== front && !busy.has(r.id) && freeTroops(state, r) >= 30 && danger(r) > danger(front) + 1);
   const coming = state.groups.filter((g) => g.owner === me && g.to === front.id).reduce((sum, g) => sum + g.count, 0);
   if (back && front.troops + coming < TROOP_CAP * 1.5) send([back], front);
 }

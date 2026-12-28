@@ -153,14 +153,14 @@ export function createRenderer(canvas) {
     if (named) number(short, region.x, region.y - size * 0.62, 10, color);
   }
 
-  /** Each row of a march is a line of soldiers side by side; the count of the whole march walks in front. */
+  /** Each row of a march is a line of soldiers side by side; the count of those on the road walks in front. */
   function drawTroops(match) {
     const fronts = new Map();
     for (const group of match.groups) {
+      if (group.wait > 0) continue; // still at home, and still in that region's number
       const march = fronts.get(group.march);
       if (march) march.total += group.count;
       else fronts.set(group.march, { group, total: group.count });
-      if (group.wait > 0) continue;
       const gap = Math.min(6.5, 82 / Math.max(1, group.count - 1));
       const size = Math.max(1.5, Math.min(2.9, gap * 0.45));
       ctx.beginPath();

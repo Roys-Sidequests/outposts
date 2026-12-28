@@ -31,7 +31,7 @@ function fairestSetup(maps, opponents) {
         step(match, 0.2);
       }
       for (const r of match.regions) if (r.owner >= 0) power[r.owner] += troopsIn(r) + SIZES[r.size].growth * 20;
-      for (const g of match.groups) power[g.owner] += g.count;
+      for (const g of match.groups) if (g.wait === 0) power[g.owner] += g.count;
     }
     // What matters most is that the human's seat is average; then that the others are even too.
     const mean = power.reduce((a, b) => a + b, 0) / power.length;

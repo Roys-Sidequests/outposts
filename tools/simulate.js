@@ -5,7 +5,7 @@ import { AI_LEVELS } from '../src/config.js';
 import { MAPS } from '../src/maps.js';
 import { advance, newMatch } from '../src/match.js';
 
-AI_LEVELS.standin = { ...AI_LEVELS.normal, think: [1.3, 2.3], sources: 3, defend: 0.8, margin: 2, pickFrom: 1 };
+AI_LEVELS.standin = { think: [1.3, 2.3], sources: 3, actions: 1, defend: 0.8, foresight: false, patience: false, margin: 2, edge: 1.5, guard: 1, pickFrom: 1, regroup: true };
 
 const matches = Number(process.argv[2] ?? 40);
 const difficulties = process.argv[3] ? [process.argv[3]] : ['easy', 'normal', 'hard'];

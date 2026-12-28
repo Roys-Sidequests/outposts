@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEUTRAL } from '../src/config.js';
+import { MARCH_TIME, NEUTRAL } from '../src/config.js';
 import { applyCommand, createMatch, fight, rowsOf, step, troopsIn } from '../src/rules.js';
 
 /** A small hand-made match. Each region is [owner, troops, x, y, size]. */
@@ -49,9 +49,43 @@ test('rows hit one after another, and leftover attackers capture the region', ()
 test('an emptied region is still yours and starts again from 0', () => {
   const m = match([0, 20.9, 50], [NEUTRAL, 8, 150], far);
   send(m, 0, [0], 1);
-  assert.deepEqual([m.regions[0].owner, m.regions[0].troops], [0, 0]);
+  run(m, MARCH_TIME + 0.05);
+  assert.deepEqual([m.regions[0].owner, troopsIn(m.regions[0])], [0, 0]);
   run(m, 3);
   assert.equal(troopsIn(m.regions[0]), 3);
+});
+
+test('the number counts down row by row, exactly as the troops walk out', () => {
+  const m = match([0, 20, 50], [NEUTRAL, 50, 350], far);
+  send(m, 0, [0], 1);
+  const seen = [troopsIn(m.regions[0])];
+  for (let i = 0; i < (MARCH_TIME + 0.05) * 60; i++) {
+    step(m, 1 / 60);
+    const onTheRoad = m.groups.filter((g) => g.wait === 0).reduce((sum, g) => sum + g.count, 0);
+    assert.equal(troopsIn(m.regions[0]) + onTheRoad, 20, 'nobody is counted twice or lost');
+    if (troopsIn(m.regions[0]) !== seen.at(-1)) seen.push(troopsIn(m.regions[0]));
+  }
+  assert.deepEqual(seen, [16, 12, 8, 4, 0]);
+});
+
+test('troops already ordered out cannot be sent twice', () => {
+  const m = match([0, 20, 50], [NEUTRAL, 50, 350], far);
+  send(m, 0, [0], 1);
+  assert.deepEqual(send(m, 0, [0], 1), []);
+  run(m, 3);
+  assert.equal(m.groups.reduce((sum, g) => sum + g.count, 0), 20);
+});
+
+test('troops still inside defend; if the region falls, they never leave', () => {
+  const m = match([0, 20, 50], [1, 40, 150], [NEUTRAL, 50, 350, 500]);
+  send(m, 1, [1], 0);
+  while (!m.groups.some((g) => g.left < 1)) step(m, 1 / 60);
+  m.regions[0].troops = 20;
+  send(m, 0, [0], 2); // 16 are still inside when the first 8 attackers arrive
+  const seen = [];
+  while (m.regions[0].owner === 0) seen.push(...step(m, 1 / 60).filter((e) => e.region === 0));
+  assert.ok(seen.filter((e) => e.type === 'hit').length >= 1);
+  assert.ok(!m.groups.some((g) => g.owner === 0 && g.wait > 0));
 });
 
 test('too few attackers only weaken the region', () => {
@@ -110,7 +144,8 @@ test('All sends every troop, Half sends half rounded down', () => {
   send(m, 0, [2], 1, true);
   assert.equal(m.groups.filter((g) => g.from === 0).reduce((n, g) => n + g.count, 0), 11);
   assert.equal(m.groups.filter((g) => g.from === 2).reduce((n, g) => n + g.count, 0), 5);
-  assert.deepEqual([m.regions[0].troops, m.regions[2].troops], [0, 6]);
+  while (m.groups.some((g) => g.wait > 0)) step(m, 1 / 60);
+  assert.deepEqual(m.regions.slice(0, 3).map(troopsIn), [0, 8, 6]);
 });
 
 test('nobody can send from a region they do not own, or from a region to itself', () => {
