@@ -2,20 +2,21 @@
 // The whole match is one JSON-friendly object, which is what makes saving and testing simple.
 //
 // Where later features plug in:
-//   power-ups  -> new command types in applyCommand, and modifiers in growthOf / speedOf
-//   forts      -> a new region kind, handled in growthOf / resolveArrival
+//   power-ups  -> new command types in applyCommand, and modifiers in grown / speedOf
+//   forts      -> a new region kind, handled in grown / resolveArrival
 //   sounds     -> listen to the events returned by step(), like the renderer does
-import { DOT_GAP, GROUP_SPEED, HUMAN, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROW_GAP, ROWS, SIZES, TROOP_CAP } from './config.js';
+import { DOT_GAP, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
-export function createMatch({ map, levels, difficulty, seed }) {
+export function createMatch({ map, levels, boosts = [], mode = 'standard', difficulty, seed }) {
   return {
     version: STATE_VERSION,
     seed,
     time: 0,
     status: 'playing', // 'playing' | 'won' | 'lost'
     difficulty,
+    mode,
     mapId: map.id,
     width: map.width,
     height: map.height,
@@ -24,11 +25,32 @@ export function createMatch({ map, levels, difficulty, seed }) {
     nextGroupId: 1,
     nextMarchId: 1,
     // players[i].level is null for a human, otherwise a key of AI_LEVELS.
-    players: levels.map((level) => ({ level, nextThink: 0 })),
+    players: levels.map((level, i) => ({ level, boost: boosts[i] ?? 'none', nextThink: 0 })),
   };
 }
 
-export const growthOf = (state, region) => (region.owner === NEUTRAL ? 0 : SIZES[region.size].growth);
+/** Troops a place has after growing undisturbed for some seconds, if `owner` holds it. */
+export function grown(state, region, troops, seconds, owner = region.owner) {
+  if (owner === NEUTRAL) return troops;
+  const { rate, cap } = region;
+  const bend = cap * GROWTH.bend;
+  let left = seconds;
+  if (troops < bend) {
+    const time = (bend - troops) / rate;
+    if (left <= time) return troops + rate * left;
+    [troops, left] = [bend, left - time];
+  }
+  if (troops < cap) {
+    // From here the speed falls evenly with every troop added, down to the slowest speed at the limit.
+    const drop = (rate * (1 - GROWTH.slowest)) / (cap - bend);
+    const still = bend + rate / drop; // where it would come to rest if there were no limit
+    const time = Math.log((still - troops) / (still - cap)) / drop;
+    if (left < time) return still - (still - troops) * Math.exp(-drop * left);
+    [troops, left] = [cap, left - time];
+  }
+  return state.players[owner].boost === 'nolimit' ? troops + rate * GROWTH.overLimit * left : troops;
+}
+
 export const speedOf = (state, group) => GROUP_SPEED;
 
 /** Whole troops in a region: the number shown on screen, and the number that fights. */
@@ -38,8 +60,9 @@ export const troopsIn = (region) => Math.floor(region.troops + 1e-9);
 export const leaving = (state, region) =>
   state.groups.reduce((sum, g) => (g.from === region.id && g.wait > 0 ? sum + g.count : sum), 0);
 
-/** Whole troops that are still free to be sent. */
-export const freeTroops = (state, region) => Math.max(0, troopsIn(region) - leaving(state, region));
+/** Whole troops that are still free to be sent. None while everybody is already on the way out. */
+export const freeTroops = (state, region) =>
+  state.groups.some((g) => g.all && g.from === region.id && g.wait > 0) ? 0 : Math.max(0, troopsIn(region) - leaving(state, region));
 
 /** Troops set off and arrive halfway between the middle of a region and its edge. */
 const doorstep = (region) => region.r / 2;
@@ -53,9 +76,9 @@ export const arrivalOf = (group) => group.wait + group.left / GROUP_SPEED;
 /** Soldiers side by side in a row, as drawn and as they bump into others. */
 export const dotsIn = (count) => Math.min(ROW_DOTS, count);
 
-/** Splits troops into rows as evenly as possible, fuller rows first: 10 is 2,2,2,2,2 and 12 is 3,3,2,2,2. */
-export function rowsOf(count) {
-  const rows = Math.min(ROWS, count);
+/** Splits troops into rows as evenly as possible, fuller rows first: 100 is ten rows of 10. */
+export function rowsOf(count, most = ROWS) {
+  const rows = Math.min(most, count);
   return Array.from({ length: rows }, (_, i) => Math.floor(count / rows) + (i < count % rows ? 1 : 0));
 }
 
@@ -90,15 +113,16 @@ function send(state, { owner, from, to, half }) {
     const dx = (target.x - source.x) / d;
     const dy = (target.y - source.y) / d;
     const march = state.nextMarchId++;
-    rowsOf(count).forEach((row, i) => {
+    const rows = rowsOf(count, state.rows);
+    rows.forEach((row, i) => {
       const group = {
-        id: state.nextGroupId++, march, owner, from: id, to, count: row, wait: i * ROW_GAP,
+        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, wait: i && (i * MARCH_TIME) / (rows.length - 1),
         x: source.x + dx * doorstep(source), y: source.y + dy * doorstep(source),
         dx, dy, left: pathLength(source, target),
       };
       state.groups.push(group);
-      if (i === 0) depart(state, group);
     });
+    depart(state, state.groups.find((g) => g.march === march));
     events.push({ type: 'sent', owner, from: id, to, count });
   }
   return events;
@@ -107,9 +131,18 @@ function send(state, { owner, from, to, half }) {
 /** A row steps out: only now does it come off the region's number. */
 function depart(state, group) {
   const source = state.regions[group.from];
-  group.count = Math.min(group.count, troopsIn(source)); // some may have fallen defending it
-  source.troops -= group.count;
-  if (source.troops < 1) source.troops = 0; // an emptied region starts again from 0
+  if (group.all) {
+    // Everybody goes, also those who joined meanwhile: each row takes an equal share of who is left.
+    const others = state.groups.filter((g) => g.from === group.from && g.wait > 0 && g !== group);
+    const rowsBehind = others.filter((g) => g.march === group.march).length;
+    const promised = others.filter((g) => g.march !== group.march).reduce((sum, g) => sum + g.count, 0);
+    group.count = Math.ceil(Math.max(0, troopsIn(source) - promised) / (rowsBehind + 1));
+    source.troops -= group.count;
+    if (!rowsBehind && source.troops < 1) source.troops = 0; // an emptied region starts again from 0
+  } else {
+    group.count = Math.min(group.count, troopsIn(source)); // some may have fallen defending it
+    source.troops -= group.count;
+  }
 }
 
 /** Advance the match by dt seconds. Returns what happened, for visuals (and later, sounds). */
@@ -118,13 +151,7 @@ export function step(state, dt) {
   if (state.status !== 'playing') return events;
   state.time += dt;
 
-  // A region does not grow while its troops are streaming out.
-  const emptying = new Set(state.groups.filter((g) => g.wait > 0).map((g) => g.from));
-  for (const region of state.regions) {
-    if (region.troops < TROOP_CAP && !emptying.has(region.id)) {
-      region.troops = Math.min(TROOP_CAP, region.troops + growthOf(state, region) * dt);
-    }
-  }
+  for (const region of state.regions) region.troops = grown(state, region, region.troops, dt);
   for (const group of state.groups) {
     // A row that is still waiting its turn stays put; it uses what is left of this step to walk.
     const walking = Math.max(0, dt - group.wait);
@@ -169,9 +196,10 @@ function pointToLine(p, [a, b]) {
   return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
+const NEARBY = MEET_DISTANCE + ROW_DOTS * DOT_GAP; // rows further apart than this cannot touch
+
 /** Do two rows touch anywhere along their width? */
 function touching(a, b) {
-  if (Math.hypot(a.x - b.x, a.y - b.y) > MEET_DISTANCE + ROW_DOTS * DOT_GAP) return false; // nowhere near
   const [one, two] = [endsOf(a), endsOf(b)];
   const side = (p, [s, e]) => Math.sign((e.x - s.x) * (p.y - s.y) - (e.y - s.y) * (p.x - s.x));
   if (side(one[0], two) * side(one[1], two) < 0 && side(two[0], one) * side(two[1], one) < 0) return true;
@@ -180,13 +208,15 @@ function touching(a, b) {
 
 /** Rows of different players that run into each other fight, wherever each of them was headed. */
 function resolveMeetings(state, events) {
-  const { groups } = state;
-  for (let i = 0; i < groups.length; i++) {
-    for (let j = i + 1; j < groups.length; j++) {
-      const a = groups[i];
-      const b = groups[j];
-      if (a.owner === b.owner || a.count === 0 || b.count === 0 || a.wait > 0 || b.wait > 0) continue;
-      if (!touching(a, b)) continue;
+  const rows = state.groups.filter((g) => g.count > 0 && g.wait <= 0);
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i];
+    for (let j = i + 1; j < rows.length && a.count > 0; j++) {
+      const b = rows[j];
+      if (a.owner === b.owner || b.count === 0) continue;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      if (dx * dx + dy * dy > NEARBY * NEARBY || !touching(a, b)) continue;
       const result = fight(a.count, b.count);
       a.count = result.attackers;
       b.count = result.defenders;

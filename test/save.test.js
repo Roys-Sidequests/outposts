@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { advance, newMatch } from '../src/match.js';
 import { pack, unpack } from '../src/save.js';
 
-const midMatch = (difficulty = 'hard', seconds = 20) => {
-  const match = newMatch({ opponents: 3, difficulty, seed: 42 });
+const midMatch = (difficulty = 'hard', seconds = 20, mode = 'standard') => {
+  const match = newMatch({ opponents: 3, mode, boost: 'nolimit', difficulty, seed: 42 });
   for (let i = 0; i < seconds * 60 && match.status === 'playing'; i++) advance(match, 1 / 60);
   return match;
 };
@@ -14,6 +14,8 @@ test('a saved match comes back exactly, with troops on the march and the Half/Al
   while (!match.groups.length) advance(match, 1 / 60);
   assert.deepEqual(unpack(pack(match, true)), { match, half: true });
   assert.equal(unpack(pack(match, false)).half, false);
+  const long = midMatch('normal', 20, 'extended');
+  assert.deepEqual(unpack(pack(long, false)).match, long);
 });
 
 for (const difficulty of ['easy', 'normal', 'hard']) {
@@ -51,6 +53,12 @@ test('damaged or outdated saves are refused instead of crashing', () => {
   spoil((m) => { m.regions[2].troops = '12'; });
   spoil((m) => { m.regions[2].owner = 9; });
   spoil((m) => { m.regions[2].size = 'huge'; });
+  spoil((m) => { m.regions[2].rate = null; });
+  spoil((m) => { m.regions[2].cap = 0; });
+  spoil((m) => { m.regions[2].kind = 'magic'; });
+  spoil((m) => { m.mode = 'endless'; });
+  spoil((m) => { m.players[0].boost = 'toString'; });
+  spoil((m) => { delete m.groups[0].all; });
   spoil((m) => { m.regions.pop(); m.groups[0].to = m.regions.length; });
   spoil((m) => { m.groups[0].count = 0; });
   spoil((m) => { m.players[1].level = 'toString'; });

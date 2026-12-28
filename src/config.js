@@ -3,28 +3,52 @@ export const NEUTRAL = -1;
 export const HUMAN = 0;
 
 export const TICK = 1 / 60; // seconds per simulation step
-export const TROOP_CAP = 50; // growth stops here (reinforcements may go above it)
 export const GROUP_SPEED = 24; // units per second
 export const MEET_DISTANCE = 9; // hostile rows whose soldiers come closer than this fight
-export const START_TROOPS = 10;
 
-// Troops march in droves: always this many rows, one behind the other. 10 troops are 5 rows of 2.
-export const ROWS = 5;
+// Troops always need this long to leave a place, however many there are.
+export const MARCH_TIME = 5; // seconds from the first row to the last
+export const ROWS = 10; // rows in a march, one behind the other (fewer only when there are fewer troops)
 // A row is never wider than this many soldiers. In a bigger army each one stands for more troops.
 export const ROW_DOTS = 4;
 export const DOT_GAP = 6.5; // map units between two soldiers in a row
-export const ROW_GAP = 0.45; // seconds between two rows
-export const MARCH_TIME = (ROWS - 1) * ROW_GAP; // from the first row to the last
 
+// Places grow at full speed up to half their limit, then slower and slower until they are full.
+export const GROWTH = {
+  bend: 0.5, // share of the limit where growth starts to slow down
+  slowest: 0.25, // share of full speed left when a place is almost full
+  overLimit: 0.25, // share of full speed past the limit, only with the No limit boost
+};
+
+// Every place has its own growth (troops per second) and limit: what its kind gives, times its size.
+export const KINDS = {
+  fast: { rate: 1.6, cap: 50 },
+  steady: { rate: 1, cap: 80 },
+  deep: { rate: 0.7, cap: 120 },
+};
 export const SIZES = {
-  small: { growth: 0.7, neutral: [5, 10] },
-  medium: { growth: 1, neutral: [8, 13] },
-  large: { growth: 1.5, neutral: [11, 15] },
+  small: { rate: 0.85, cap: 0.8, neutral: [5, 10] },
+  medium: { rate: 1, cap: 1, neutral: [8, 13] },
+  large: { rate: 1.2, cap: 1.25, neutral: [11, 15] },
+};
+
+// How long a match should take. `unit` tells the computer players how big "a few troops" is here,
+// and `pace` lets them take more time to think when everything grows more slowly.
+export const MODES = {
+  standard: { name: 'Standard', start: 10, rate: 1, cap: 1, neutral: 1, unit: 1, settle: 50, pace: 1 },
+  extended: { name: 'Extended', start: 150, rate: 2, cap: 5, neutral: 18, unit: 11, settle: 150, pace: 1.5 },
+};
+
+// One boost per player per match. Later ones (Rampart, Forced March, Bombard, War Drums) join this list.
+export const BOOSTS = {
+  none: { name: 'None', text: 'No boost for you this match.' },
+  nolimit: { name: 'No limit', text: 'Your places keep growing past their limit, slowly.' },
 };
 
 // How each difficulty *thinks*. Nothing here changes the rules: no extra troops, growth or speed.
+// `boost` is the boost it picks before the match, from the same list as everybody else.
 export const AI_LEVELS = {
-  easy: { think: [3.5, 6], sources: 1, actions: 1, defend: 0.3, foresight: false, patience: false, margin: 5, edge: 1, guard: 0.2, pickFrom: 3, regroup: false },
-  normal: { think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 1.5, guard: 1, pickFrom: 2, regroup: true },
-  hard: { think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.3, guard: 1, pickFrom: 1, regroup: true, lookahead: { seconds: 11, candidates: 6 } },
+  easy: { boost: 'none', think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false },
+  normal: { boost: 'nolimit', think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true },
+  hard: { boost: 'nolimit', think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, lookahead: { seconds: 18, candidates: 6 } },
 };

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARCH_TIME, NEUTRAL } from '../src/config.js';
-import { applyCommand, createMatch, fight, rowsOf, step, troopsIn } from '../src/rules.js';
+import { GROWTH, MARCH_TIME, NEUTRAL } from '../src/config.js';
+import { applyCommand, createMatch, fight, grown, rowsOf, step, troopsIn } from '../src/rules.js';
 
-/** A small hand-made match. Each region is [owner, troops, x, y, size]. */
+/** A small hand-made match. Each region is [owner, troops, x, y, changes]. Nothing grows unless a test says so. */
 function match(...list) {
-  const regions = list.map(([owner, troops, x, y = 100, size = 'medium'], id) =>
-    ({ id, owner, troops, x, y, size, r: 27 }));
+  const regions = list.map(([owner, troops, x, y = 100, changes = {}], id) =>
+    ({ id, owner, troops, x, y, size: 'medium', r: 27, rate: 0, cap: 1000, ...changes }));
   return createMatch({ map: { id: 'test', width: 400, height: 600, regions }, levels: [null, null, null], difficulty: 'easy', seed: 1 });
 }
 const run = (m, seconds) => {
@@ -23,27 +23,26 @@ test('troops cancel one for one', () => {
   assert.deepEqual(fight(7, 7), { attackers: 0, defenders: 0 });
 });
 
-test('troops march in 5 rows, one behind the other', () => {
-  assert.deepEqual(rowsOf(10), [2, 2, 2, 2, 2]);
-  assert.deepEqual(rowsOf(100), [20, 20, 20, 20, 20]);
-  assert.deepEqual(rowsOf(12), [3, 3, 2, 2, 2]);
+test('troops march in 10 rows, one behind the other', () => {
+  assert.deepEqual(rowsOf(100), Array(10).fill(10));
+  assert.deepEqual(rowsOf(12), [2, 2, 1, 1, 1, 1, 1, 1, 1, 1]);
   assert.deepEqual(rowsOf(3), [1, 1, 1]);
   const m = match([0, 10, 50], [NEUTRAL, 50, 350], far);
   send(m, 0, [0], 1);
-  run(m, 4);
+  run(m, MARCH_TIME + 0.5);
   const xs = m.groups.map((g) => g.x);
-  assert.equal(xs.length, 5);
-  for (let i = 1; i < 5; i++) assert.ok(xs[i - 1] - xs[i] > 5, 'each row walks clear of the next');
+  assert.equal(xs.length, 10);
+  for (let i = 1; i < 10; i++) assert.ok(xs[i - 1] - xs[i] > 5, 'each row walks clear of the next');
 });
 
 test('rows hit one after another, and leftover attackers capture the region', () => {
-  const m = match([0, 20, 50], [NEUTRAL, 8, 150], far); // 5 rows of 4 against 8: the third row takes it
+  const m = match([0, 20, 50], [NEUTRAL, 8, 150], far); // 10 rows of 2 against 8: the fifth row takes it
   send(m, 0, [0], 1);
   const seen = [];
   while (m.groups.length) for (const e of step(m, 1 / 60)) if (e.region === 1) seen.push(e.type);
-  assert.deepEqual(seen, ['hit', 'hit', 'captured', 'reinforced', 'reinforced']);
+  assert.deepEqual(seen, [...Array(4).fill('hit'), 'captured', ...Array(5).fill('reinforced')]);
   assert.equal(m.regions[1].owner, 0);
-  assert.ok(m.regions[1].troops >= 12 && m.regions[1].troops < 13.5); // 12, plus growth since the capture
+  assert.equal(m.regions[1].troops, 12);
 });
 
 test('an emptied region is still yours and starts again from 0', () => {
@@ -51,7 +50,8 @@ test('an emptied region is still yours and starts again from 0', () => {
   send(m, 0, [0], 1);
   run(m, MARCH_TIME + 0.05);
   assert.deepEqual([m.regions[0].owner, troopsIn(m.regions[0])], [0, 0]);
-  run(m, 3);
+  m.regions[0].rate = 1;
+  run(m, 3.01);
   assert.equal(troopsIn(m.regions[0]), 3);
 });
 
@@ -65,7 +65,7 @@ test('the number counts down row by row, exactly as the troops walk out', () => 
     assert.equal(troopsIn(m.regions[0]) + onTheRoad, 20, 'nobody is counted twice or lost');
     if (troopsIn(m.regions[0]) !== seen.at(-1)) seen.push(troopsIn(m.regions[0]));
   }
-  assert.deepEqual(seen, [16, 12, 8, 4, 0]);
+  assert.deepEqual(seen, [18, 16, 14, 12, 10, 8, 6, 4, 2, 0]);
 });
 
 test('troops already ordered out cannot be sent twice', () => {
@@ -81,7 +81,7 @@ test('troops still inside defend; if the region falls, they never leave', () => 
   send(m, 1, [1], 0);
   while (!m.groups.some((g) => g.left < 1)) step(m, 1 / 60);
   m.regions[0].troops = 20;
-  send(m, 0, [0], 2); // 16 are still inside when the first 8 attackers arrive
+  send(m, 0, [0], 2); // most are still inside when the first attackers arrive
   const seen = [];
   while (m.regions[0].owner === 0) seen.push(...step(m, 1 / 60).filter((e) => e.region === 0));
   assert.ok(seen.filter((e) => e.type === 'hit').length >= 1);
@@ -91,7 +91,7 @@ test('troops still inside defend; if the region falls, they never leave', () => 
 test('too few attackers only weaken the region', () => {
   const m = match([0, 5, 50], [NEUTRAL, 8, 150], far);
   send(m, 0, [0], 1);
-  run(m, 6);
+  run(m, 10);
   assert.equal(m.regions[1].owner, NEUTRAL);
   assert.equal(m.regions[1].troops, 3);
 });
@@ -99,18 +99,19 @@ test('too few attackers only weaken the region', () => {
 test('an exact tie leaves the defender in place with nobody left; one more troop takes it', () => {
   const m = match([0, 8, 50], [NEUTRAL, 8, 150], far);
   send(m, 0, [0], 1);
-  run(m, 6);
+  run(m, 10);
   assert.equal(m.regions[1].owner, NEUTRAL);
   assert.equal(m.regions[1].troops, 0);
+  m.regions[0].troops = 1;
   send(m, 0, [0], 1);
-  run(m, 6);
+  run(m, 10);
   assert.equal(m.regions[1].owner, 0);
 });
 
-test('troops sent to an own region are added, even above 50', () => {
-  const m = match([0, 20, 50], [0, 50, 150], far);
+test('troops sent to an own region are added, even above its limit', () => {
+  const m = match([0, 20, 50], [0, 50, 150, 100, { rate: 1, cap: 50 }], far);
   send(m, 0, [0], 1);
-  run(m, 6);
+  run(m, 10);
   assert.equal(m.regions[1].troops, 70);
 });
 
@@ -159,15 +160,60 @@ test('friendly groups pass each other', () => {
   assert.ok(m.regions[0].owner === 0 && m.regions[1].owner === 0);
 });
 
-test('regions grow by size and stop at 50; neutral regions never grow', () => {
-  const m = match([0, 10, 50, 100, 'small'], [0, 10, 150, 100, 'medium'], [0, 10, 250, 100, 'large'], [NEUTRAL, 10, 350], [1, 49, 50, 500]);
+test('every place grows at its own speed; neutral places never grow', () => {
+  const m = match([0, 10, 50, 100, { rate: 0.5 }], [0, 10, 150, 100, { rate: 2 }], [NEUTRAL, 10, 350, 100, { rate: 2 }], far);
   run(m, 10);
-  const grown = m.regions.map((r) => Math.round(r.troops * 10) / 10);
-  assert.deepEqual(grown, [17, 20, 25, 10, 50]);
+  assert.deepEqual(m.regions.slice(0, 3).map((r) => Math.round(r.troops * 10) / 10), [15, 30, 10]);
+});
+
+test('growth is at full speed up to half the limit, then slows down and stops at the limit', () => {
+  const m = match([0, 0, 50, 100, { rate: 2, cap: 100 }], [1, 5, 350], far);
+  const at = (seconds) => grown(m, m.regions[0], 0, seconds);
+  assert.equal(at(25), 50);
+  const gains = [25, 30, 35, 40, 45].map((t) => at(t + 5) - at(t));
+  assert.ok(gains[0] < 10, 'slower than the first half');
+  for (let i = 1; i < gains.length; i++) assert.ok(gains[i] < gains[i - 1], 'slower and slower');
+  assert.ok(at(60) < 100 && at(100) === 100 && at(1000) === 100);
+});
+
+test('with the No limit boost a place grows on past its limit, much more slowly', () => {
+  const m = match([0, 100, 50, 100, { rate: 2, cap: 100 }], [1, 100, 350, 100, { rate: 2, cap: 100 }], far);
+  m.players[0].boost = 'nolimit';
+  run(m, 20);
+  assert.ok(Math.abs(m.regions[0].troops - (100 + 20 * 2 * GROWTH.overLimit)) < 0.001);
+  assert.equal(m.regions[1].troops, 100);
+});
+
+test('growth adds up the same in many small steps as in one big one', () => {
+  const m = match([0, 3, 50, 100, { rate: 1.5, cap: 40 }], far);
+  m.players[0].boost = 'nolimit';
+  let troops = 3;
+  for (let i = 0; i < 6000; i++) troops = grown(m, m.regions[0], troops, 1 / 60);
+  assert.ok(troops > 45 && Math.abs(troops - grown(m, m.regions[0], 3, 100)) < 0.001);
+});
+
+test('it always takes 5 seconds until everybody has left, however many there are', () => {
+  for (const troops of [2, 7, 40, 900]) {
+    const m = match([0, troops, 50], [NEUTRAL, 9999, 350], far);
+    send(m, 0, [0], 1);
+    run(m, 4.9);
+    assert.ok(troopsIn(m.regions[0]) > 0, `${troops}: the last ones are still inside`);
+    run(m, 0.15);
+    assert.equal(troopsIn(m.regions[0]), 0);
+  }
+});
+
+test('troops who join while everybody is leaving go along, so the place really ends up empty', () => {
+  const m = match([0, 40, 50, 100, { rate: 2, cap: 100 }], [NEUTRAL, 9999, 350], far);
+  send(m, 0, [0], 1);
+  run(m, MARCH_TIME + 0.02);
+  assert.ok(m.regions[0].troops < 0.1);
+  const marching = m.groups.reduce((sum, g) => sum + g.count, 0);
+  assert.ok(marching >= 49 && marching <= 50, String(marching));
 });
 
 test('All sends every troop, Half sends half rounded down', () => {
-  const m = match([0, 11, 50], [NEUTRAL, 8, 150], [0, 11, 50, 300], far);
+  const m = match([0, 11, 50], [NEUTRAL, 8, 350], [0, 11, 50, 300], far);
   send(m, 0, [0], 1);
   send(m, 0, [2], 1, true);
   assert.equal(m.groups.filter((g) => g.from === 0).reduce((n, g) => n + g.count, 0), 11);
@@ -198,7 +244,7 @@ test('you win when no rival regions or troops are left, not before', () => {
 test('you lose when you have no regions and no troops left', () => {
   const m = match([0, 2, 50], [1, 40, 150]);
   send(m, 1, [1], 0);
-  run(m, 6);
+  run(m, 10);
   assert.equal(m.status, 'lost');
   assert.equal(troopsIn(m.regions[0]) > 0, true);
 });

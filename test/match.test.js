@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decide } from '../src/ai.js';
-import { AI_LEVELS, HUMAN, NEUTRAL, START_TROOPS } from '../src/config.js';
+import { AI_LEVELS, BOOSTS, HUMAN, MODES, NEUTRAL } from '../src/config.js';
 import { MAPS } from '../src/maps.js';
 import { advance, newMatch } from '../src/match.js';
 import { inside, regionAt } from '../src/shapes.js';
@@ -15,12 +15,16 @@ test('every map can be played: right starts, sensible troops, all outlines in pl
     }
     for (let seed = 0; seed < 12; seed++) {
       const opponents = 1 + (seed % 3);
-      const match = newMatch({ mapId: map.id, opponents, difficulty: 'easy', seed });
+      const mode = seed % 2 ? 'extended' : 'standard';
+      const scale = MODES[mode];
+      const match = newMatch({ mapId: map.id, mode, opponents, difficulty: 'easy', seed });
       for (const r of match.regions) {
         assert.equal(regionAt(match, r).id, r.id, 'touching a number finds that place');
-        if (r.owner === NEUTRAL) assert.ok(r.troops >= 5 && r.troops <= 15);
-        else assert.equal(r.troops, START_TROOPS);
+        if (r.owner === NEUTRAL) assert.ok(r.troops >= 5 * scale.neutral && r.troops <= 15 * scale.neutral);
+        else assert.deepEqual([r.troops, r.kind], [scale.start, 'steady'], 'nobody starts with an advantage');
+        assert.ok(r.rate > 0 && r.cap > r.troops, 'there is room to grow everywhere');
       }
+      assert.ok(new Set(match.regions.map((r) => r.kind)).size === 3, 'fast, steady and deep places on every map');
       for (let owner = 0; owner <= opponents; owner++) assert.equal(match.regions.filter((r) => r.owner === owner).length, 1);
       assert.ok(match.regions.find((r) => r.owner === HUMAN).y > map.height / 2, 'you start in the south');
     }
@@ -46,3 +50,10 @@ for (const difficulty of Object.keys(AI_LEVELS)) {
     assert.ok(moves > 0);
   });
 }
+
+test('you get the boost you picked, and computer players get one from the same list', () => {
+  const match = newMatch({ opponents: 2, difficulty: 'normal', boost: 'nolimit', seed: 3 });
+  assert.deepEqual(match.players.map((p) => p.boost), ['nolimit', 'nolimit', 'nolimit']);
+  assert.equal(newMatch({ opponents: 1, difficulty: 'easy', seed: 3 }).players[0].boost, 'none');
+  for (const level of Object.values(AI_LEVELS)) assert.ok(Object.hasOwn(BOOSTS, level.boost));
+});

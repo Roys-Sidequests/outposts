@@ -1,7 +1,7 @@
 // Saves the current match so it can be resumed after the app was closed.
 // A match is plain data, so saving is just JSON. Loading trusts nothing: anything that does not look
 // like a playable match is thrown away rather than risking a broken game.
-import { AI_LEVELS, HUMAN, NEUTRAL, SIZES } from './config.js';
+import { AI_LEVELS, BOOSTS, HUMAN, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
 import { mapById } from './map.js';
 import { isAlive, STATE_VERSION } from './rules.js';
 
@@ -25,18 +25,18 @@ const atLeast = (min, ...values) => values.every((v) => number(v) && v >= min);
 function playable(m) {
   if (m.version !== STATE_VERSION || m.status !== 'playing') return false;
   if (!atLeast(0, m.time) || !atLeast(1, m.width, m.height, m.nextGroupId, m.nextMarchId) || !Number.isInteger(m.seed)) return false;
-  if (!Object.hasOwn(AI_LEVELS, m.difficulty)) return false;
+  if (!Object.hasOwn(AI_LEVELS, m.difficulty) || !Object.hasOwn(MODES, m.mode)) return false;
   const { players, regions, groups } = m;
   if (players.length < 2 || players.length > 4) return false;
-  if (!players.every((p, i) => number(p.nextThink) && (i === HUMAN ? p.level === null : Object.hasOwn(AI_LEVELS, p.level)))) return false;
+  if (!players.every((p, i) => number(p.nextThink) && Object.hasOwn(BOOSTS, p.boost) && (i === HUMAN ? p.level === null : Object.hasOwn(AI_LEVELS, p.level)))) return false;
   const isPlayer = (owner) => Number.isInteger(owner) && owner >= 0 && owner < players.length;
   const isRegion = (id) => Number.isInteger(id) && id >= 0 && id < regions.length;
   return (
     regions.length === mapById(m.mapId)?.regions.length &&
-    regions.every((r, i) => r.id === i && number(r.x) && number(r.y) && atLeast(1, r.r) && atLeast(0, r.troops) &&
-      Object.hasOwn(SIZES, r.size) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
+    regions.every((r, i) => r.id === i && number(r.x) && number(r.y) && atLeast(1, r.r) && atLeast(0, r.troops) && atLeast(0.01, r.rate) && atLeast(1, r.cap) &&
+      Object.hasOwn(SIZES, r.size) && Object.hasOwn(KINDS, r.kind) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
     groups.every((g) => isPlayer(g.owner) && isRegion(g.from) && isRegion(g.to) && Number.isInteger(g.count) &&
-      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march)) &&
+      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean') &&
     isAlive(m, HUMAN) &&
     players.some((_, i) => i !== HUMAN && isAlive(m, i))
   );
