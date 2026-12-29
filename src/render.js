@@ -1,9 +1,9 @@
 // Draws a match on a canvas. Only reads the match, never changes it.
-import { DOT_GAP, HUMAN, NEUTRAL, ROW_DOTS } from './config.js';
+import { DOT_GAP, HUMAN, NEUTRAL } from './config.js';
 import { AREAS } from './areas.js';
 import { sightOf } from './fog.js';
 import { mapById } from './map.js';
-import { dotsIn, holderOf, troopsIn, turning } from './rules.js';
+import { dotsIn, heldUp, holderOf, troopsIn, turning } from './rules.js';
 
 export const PLAYER_COLORS = ['#4da3ff', '#ff7468', '#ffc94a', '#b993ff'];
 export const NEUTRAL_COLOR = '#3b4554';
@@ -71,11 +71,12 @@ export function createRenderer(canvas) {
     const sight = sightOf(match.status === 'playing' ? match : { ...match, fog: false }, HUMAN);
     drawLand(match, drag, sight);
     drawSupplies(match, sight);
+    const still = heldUp(match);
     const turned = drag && drag.march !== null ? turning(match, drag.march, half) : [];
     if (drag) drawAim(match, drag, turned);
     for (const region of match.regions) {
       const walled = region.owner !== NEUTRAL && match.players[region.owner].boost === 'rampart';
-      drawNumber(region, places(match)[region.id].short, walled, sight.place(region));
+      drawNumber(region, places(match)[region.id].short, walled, sight.place(region), still.has(region.id));
     }
     drawTroops(match, turned, sight);
     for (const p of pulses) {
@@ -225,7 +226,7 @@ export function createRenderer(canvas) {
   }
 
   /** Name, troops, and below them how fast the place grows (one to three arrows) and its limit. */
-  function drawNumber(region, short, walled, known) {
+  function drawNumber(region, short, walled, known, resting) {
     const text = known ? troopsIn(region) : '?';
     const color = region.owner === NEUTRAL || !known ? TEXT : INK;
     const edge = known ? landColor(region) : SEA;
@@ -235,7 +236,7 @@ export function createRenderer(canvas) {
     number(text, region.x, y, size, color, edge);
     if (named) number(short, region.x + (region.fort ? 7 : 0), y - size * 0.5 - 6, 10, color, edge);
     if (region.fort) drawCastle(region.x - 11, y - size * 0.5 - 6, color, edge);
-    drawTraits(region, y + size * 0.36 + 7, color, edge, walled);
+    drawTraits(region, y + size * 0.36 + 7, color, edge, walled, resting && known && region.owner !== NEUTRAL);
   }
 
   function drawCastle(x, y, color, edge) {
@@ -250,7 +251,8 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
-  function drawTraits(region, y, color, edge, walled) {
+  /** `resting`: troops are walking in or out, so nothing grows. The arrows fade meanwhile. */
+  function drawTraits(region, y, color, edge, walled, resting) {
     const arrows = ARROWS[region.kind];
     ctx.font = `700 10px ${FONT}`;
     const textWidth = ctx.measureText(region.cap).width;
@@ -262,6 +264,14 @@ export function createRenderer(canvas) {
       ctx.lineTo(x + 4.4, y + 3);
       ctx.closePath();
     }
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+    ctx.globalAlpha = resting ? 0.25 : 1;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
     if (walled) { // a small shield: this place has the Rampart boost
       const s = x + 2 + textWidth + 3;
       ctx.moveTo(s, y - 3.5);
@@ -279,42 +289,27 @@ export function createRenderer(canvas) {
     number(region.cap, x + 2 + textWidth / 2, y, 10, color, edge);
   }
 
-  /** Each row of a march is a line of soldiers side by side, at most 4, so big armies stay narrow; the count of those on the road walks in front. */
+  /** Each row of a march is a line of soldiers side by side, at most 4, so big armies stay narrow. */
   function drawTroops(match, turned, sight) {
-    const fronts = new Map();
     for (const group of match.groups) {
       if (group.wait > 0) continue; // still at home, and still in that region's number
       if (!sight.group(group)) continue;
-      const march = fronts.get(group.march);
-      if (march) {
-        march.total += group.count;
-        if (group.left < march.group.left) march.group = group;
-      }
-      else fronts.set(group.march, { group, total: group.count });
+      // In a bigger army every soldier stands for more troops, so it is drawn bigger.
       const dots = dotsIn(group.count);
+      const size = Math.min(4.4, 2.8 + 0.42 * Math.log2(group.count / dots));
+      const gap = Math.max(DOT_GAP, size * 2 + 0.4);
       ctx.beginPath();
       for (let i = 0; i < dots; i++) {
-        const side = (i - (dots - 1) / 2) * DOT_GAP;
+        const side = (i - (dots - 1) / 2) * gap;
         const [x, y] = [group.x - group.dy * side, group.y + group.dx * side];
-        ctx.moveTo(x + 2.9, y);
-        ctx.arc(x, y, 2.9, 0, Math.PI * 2);
+        ctx.moveTo(x + size, y);
+        ctx.arc(x, y, size, 0, Math.PI * 2);
       }
       ctx.strokeStyle = turned.includes(group) ? TEXT : INK; // light up those about to turn
       ctx.lineWidth = turned.includes(group) ? 4 : 2.4;
       ctx.stroke();
       ctx.fillStyle = colorOf(group.owner);
       ctx.fill();
-    }
-    for (const { group, total } of fronts.values()) {
-      if (group.supply && total <= ROW_DOTS) continue; // the soldiers themselves show how many
-      const x = group.x + group.dx * 15;
-      const y = group.y + group.dy * 15;
-      const width = total > 999 ? 38 : total > 99 ? 30 : total > 9 ? 23 : 17;
-      ctx.beginPath();
-      ctx.roundRect(x - width / 2, y - 9, width, 18, 9);
-      ctx.fillStyle = INK;
-      ctx.fill();
-      number(total, x, y, 14, colorOf(group.owner));
     }
   }
 

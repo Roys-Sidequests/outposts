@@ -10,7 +10,7 @@
 //   sounds     -> listen to the events returned by step(), like the renderer does
 import { AREA_GROWTH, BOOSTS, DOT_GAP, FORT, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS, SUPPLY_EVERY } from './config.js';
 
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 export function createMatch({ map, levels, boosts = [], mode = 'standard', fog = false, difficulty, seed }) {
   return {
@@ -124,6 +124,20 @@ export function strike(state, region, owner, troops, attacker, count) {
   return { owner, troops: Math.max(0, troops - count / armor) };
 }
 
+/**
+ * Places that grow nothing right now, because a march is still walking out of them or into them.
+ * It does not matter whose march it is. The small groups on a supply line do not count.
+ */
+export function heldUp(state) {
+  const places = new Set();
+  for (const g of state.groups) {
+    if (g.supply) continue;
+    if (g.wait > 0) places.add(g.from);
+    if (g.landing) places.add(g.to); // the rows ahead of it are in already
+  }
+  return places;
+}
+
 /** Everything a player can do goes through here, human and computer alike. */
 export function applyCommand(state, command) {
   if (state.status !== 'playing') return [];
@@ -169,7 +183,7 @@ function send(state, { owner, from, to, half }) {
     const rows = rowsOf(count, state.rows);
     rows.forEach((row, i) => {
       const group = {
-        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, turned: false, supply: false, wait: i && (i * MARCH_TIME) / (rows.length - 1),
+        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, turned: false, supply: false, landing: false, wait: i && (i * MARCH_TIME) / (rows.length - 1),
         x: source.x + dx * doorstep(source), y: source.y + dy * doorstep(source),
         dx, dy, left: pathLength(source, target),
       };
@@ -212,7 +226,7 @@ function runSupplies(state, dt) {
     if (count < 1) continue;
     const row = {
       id: state.nextGroupId++, march: state.nextMarchId++, owner: source.owner, from: source.id, to: target.id,
-      count, all: false, turned: false, supply: true, wait: 0, x: source.x, y: source.y, dx: 1, dy: 0, left: 0,
+      count, all: false, turned: false, supply: true, landing: false, wait: 0, x: source.x, y: source.y, dx: 1, dy: 0, left: 0,
     };
     // Set off like any other row that is about to leave.
     Object.assign(row, headingTo(state, { ...row, wait: 1 }, target));
@@ -262,7 +276,7 @@ function redirect(state, { owner, march, to, half }) {
   }
   for (const row of rows) {
     if (row.wait > 0 && row.from === to) row.count = 0; // called back before leaving: they just stay
-    else Object.assign(row, headingTo(state, row, target), { march: id, turned: true });
+    else Object.assign(row, headingTo(state, row, target), { march: id, turned: true, landing: false });
   }
   state.groups = state.groups.filter((g) => g.count > 0);
   return [{ type: 'redirected', owner, march: id, to }];
@@ -291,7 +305,8 @@ export function step(state, dt) {
   if (state.status !== 'playing') return events;
   state.time += dt;
 
-  for (const region of state.regions) region.troops = grown(state, region, region.troops, dt);
+  const still = heldUp(state);
+  for (const region of state.regions) if (!still.has(region.id)) region.troops = grown(state, region, region.troops, dt);
   runSupplies(state, dt);
   for (const group of state.groups) {
     // A row that is still waiting its turn stays put; it uses what is left of this step to walk.
@@ -368,6 +383,7 @@ function resolveMeetings(state, events) {
 
 function resolveArrival(state, group, events) {
   const region = state.regions[group.to];
+  for (const g of state.groups) if (g !== group && g.march === group.march && g.to === group.to) g.landing = true;
   if (region.owner === group.owner) {
     region.troops += group.count;
     events.push({ type: 'reinforced', region: region.id, owner: group.owner });

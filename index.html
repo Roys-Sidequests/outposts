@@ -57,8 +57,9 @@
         <p id="level-info" class="hint wide"></p>
       </div>
       <div id="custom">
-      <div class="setting wide" role="radiogroup" aria-label="Map">
-        <div class="choice" id="maps"></div>
+      <div class="setting">
+        <label class="label" for="map">Map</label>
+        <div class="select"><select id="map"></select></div>
       </div>
       <div class="setting" role="radiogroup" aria-labelledby="opponents-label">
         <span class="label" id="opponents-label">Rivals</span>
@@ -103,7 +104,7 @@
       <ul class="help">
         <li>Drag troops on the road to send them somewhere else.</li>
         <li>Supply line: hold a place, then drag to another of yours. Hold and let go to end it.</li>
-        <li>More arrows: faster growth. Small number: the limit.</li>
+        <li>More arrows: faster growth. Small number: the limit. Nothing grows while troops walk in or out.</li>
         <li>Castle: a fort. Attackers lose 3 troops for every 2 inside. Shield: Rampart.</li>
         <li>Thick borders: an area. Hold all of it to grow 30% faster.</li>
         <li>In fog, a ? hides the troops far from yours.</li>

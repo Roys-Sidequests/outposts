@@ -15,6 +15,7 @@ const polylabel = polylabelModule.default.default ?? polylabelModule.default;
 const load = (path) => JSON.parse(readFileSync(`${from}/node_modules/${path}`));
 
 const US = 'us-atlas/states-10m.json';
+const COUNTIES = 'us-atlas/counties-10m.json';
 const WORLD = 'world-atlas/countries-50m.json';
 const list = (text) => Object.fromEntries(text.split(',').map((s) => s.trim().split('=')));
 const MAPS = [
@@ -26,10 +27,28 @@ const MAPS = [
     places: list('Venezuela=VE,Colombia=CO,Ecuador=EC,Peru=PE,Bolivia=BO,Chile=CL,Argentina=AR,Uruguay=UY,Paraguay=PY,Brazil=BR,Guyana=GY,Suriname=SR') },
   { id: 'west', name: 'Wild West', source: US, key: 'states', even: 0.55, detail: 0.0012,
     places: list('Washington=WA,Oregon=OR,California=CA,Nevada=NV,Idaho=ID,Montana=MT,Wyoming=WY,Utah=UT,Colorado=CO,Arizona=AZ,New Mexico=NM,Texas=TX') },
-  { id: 'europe', name: 'Europe', source: WORLD, key: 'countries', even: 0.6, detail: 0.02, box: [-12, 35, 32, 72],
+  { id: 'europe', name: 'Europe', source: WORLD, key: 'countries', even: 0.35, detail: 0.02, box: [-12, 35, 32, 72],
     places: list('Ireland=IE,United Kingdom=UK,Portugal=PT,Spain=ES,France=FR,Belgium=BE,Netherlands=NL,Germany=DE,Denmark=DK,Norway=NO,Sweden=SE,Finland=FI,Poland=PL,Czechia=CZ,Austria=AT,Switzerland=CH,Italy=IT') },
   { id: 'africa', name: 'Africa', source: WORLD, key: 'countries', even: 0.6, detail: 0.04, merge: { 'South Africa': ['Lesotho', 'eSwatini'] },
     places: list('Cameroon=CM,Central African Rep.=CF,S. Sudan=SS,Ethiopia=ET,Gabon=GA,Congo=CG,Dem. Rep. Congo=CD,Uganda=UG,Kenya=KE,Tanzania=TZ,Angola=AO,Zambia=ZM,Mozambique=MZ,Zimbabwe=ZW,Namibia=NA,Botswana=BW,South Africa=ZA') },
+  { id: 'plains', name: 'Great Plains', source: US, key: 'states', even: 0.6, detail: 0.0012,
+    places: list('North Dakota=ND,South Dakota=SD,Nebraska=NE,Kansas=KS,Oklahoma=OK,Texas=TX,Montana=MT,Wyoming=WY,Colorado=CO,New Mexico=NM,Minnesota=MN,Iowa=IA,Missouri=MO,Arkansas=AR,Louisiana=LA') },
+  { id: 'wafrica', name: 'W. Africa', source: WORLD, key: 'countries', even: 0.4, detail: 0.02,
+    places: list("Mauritania=MR,Senegal=SN,Guinea-Bissau=GW,Guinea=GN,Sierra Leone=SL,Liberia=LR,Côte d'Ivoire=CI,Mali=ML,Burkina Faso=BF,Ghana=GH,Togo=TG,Benin=BJ,Niger=NE,Nigeria=NG") },
+  { id: 'nile', name: 'The Nile', source: WORLD, key: 'countries', even: 0.4, detail: 0.02,
+    places: list('Egypt=EG,Sudan=SD,Eritrea=ER,Djibouti=DJ,Ethiopia=ET,S. Sudan=SS,Somalia=SO,Kenya=KE,Uganda=UG,Rwanda=RW,Burundi=BI,Tanzania=TZ'), merge: { Somalia: ['Somaliland'] } },
+  { id: 'mideast', name: 'Middle East', source: WORLD, key: 'countries', even: 0.3, detail: 0.02,
+    places: list('Syria=SY,Lebanon=LB,Israel=IL,Palestine=PS,Jordan=JO,Iraq=IQ,Iran=IR,Kuwait=KW,Saudi Arabia=SA,Qatar=QA,United Arab Emirates=AE,Oman=OM,Yemen=YE') },
+  { id: 'balkans', name: 'Balkans', source: WORLD, key: 'countries', even: 0.45, detail: 0.004,
+    places: list('Hungary=HU,Slovenia=SI,Croatia=HR,Bosnia and Herz.=BA,Serbia=RS,Romania=RO,Moldova=MD,Montenegro=ME,Kosovo=XK,Albania=AL,Macedonia=MK,Bulgaria=BG,Greece=GR') },
+  { id: 'silk', name: 'Silk Road', source: WORLD, key: 'countries', even: 0.4, detail: 0.03,
+    places: list('Kazakhstan=KZ,Uzbekistan=UZ,Turkmenistan=TM,Kyrgyzstan=KG,Tajikistan=TJ,Afghanistan=AF,Iran=IR,Pakistan=PK,India=IN,Nepal=NP,Bhutan=BT,Bangladesh=BD,Sri Lanka=LK') },
+  { id: 'nevada', name: 'Nevada', source: COUNTIES, key: 'counties', within: '32', even: 0.4, detail: 0.0003,
+    places: list('Washoe=WA,Humboldt=HU,Elko=EL,Pershing=PE,Lander=LA,Eureka=EU,White Pine=WP,Churchill=CH,Storey=ST,Carson City=CC,Lyon=LY,Douglas=DO,Mineral=MI,Nye=NY,Esmeralda=ES,Lincoln=LI,Clark=CL') },
+  { id: 'arizona', name: 'Arizona', source: COUNTIES, key: 'counties', within: '04', even: 0.5, detail: 0.0003,
+    places: list('Mohave=MO,Coconino=CO,Navajo=NA,Apache=AP,Yavapai=YA,La Paz=LP,Maricopa=MA,Gila=GI,Yuma=YU,Pinal=PL,Graham=GR,Greenlee=GE,Pima=PI,Santa Cruz=SC,Cochise=CC') },
+  { id: 'vermont', name: 'Vermont', source: COUNTIES, key: 'counties', within: '50', even: 0.5, detail: 0.0001,
+    places: list('Grand Isle=GI,Franklin=FR,Orleans=OL,Essex=ES,Lamoille=LA,Caledonia=CA,Chittenden=CH,Washington=WA,Addison=AD,Orange=OR,Rutland=RU,Windsor=WR,Bennington=BE,Windham=WM') },
 ];
 const WIDTH = 400;
 const MARGIN = 7;
@@ -50,9 +69,9 @@ function centroid(ring) {
   return [cx / (6 * area), cy / (6 * area)];
 }
 
-function build({ id, name, source, key, places, even, detail, tilt = 0, merge = {}, box }) {
+function build({ id, name, source, key, places, even, detail, tilt = 0, merge = {}, box, within = '' }) {
   let topo = load(source);
-  const all = topo.objects[key].geometries;
+  const all = topo.objects[key].geometries.filter((g) => String(g.id).startsWith(within));
   const wanted = Object.keys(places).map((place) => {
     const parts = [place, ...(merge[place] ?? [])].map((n) => all.find((g) => g.properties.name === n));
     if (parts.includes(undefined)) throw new Error(`No outline for ${place}`);

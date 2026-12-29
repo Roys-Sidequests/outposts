@@ -7,6 +7,9 @@ import { between, intBetween, random } from './random.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const mapById = (id) => MAPS.find((m) => m.id === id);
 
+/** The size of the round middle of a place, where its number stands. */
+export const radiusOf = ({ room }) => Math.min(32, Math.max(12, room));
+
 /** Several possible set-ups of the same map. The borders are fixed; starts and troops vary. */
 export function candidateSetups({ seed, opponents, mapId, mode, make = 14 }) {
   const rng = { seed };
@@ -30,7 +33,7 @@ function setUp(rng, map, opponents, scale) {
     [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
   }
   const regions = map.regions.map(({ x, y, room, size, short }, id) => ({
-    id, x, y, size, area: areaOf(map.id, short), fort: false, r: Math.min(32, Math.max(12, room)), ...character(kinds[id], size, scale),
+    id, x, y, size, area: areaOf(map.id, short), fort: false, r: radiusOf({ room }), ...character(kinds[id], size, scale),
     owner: NEUTRAL, troops: Math.round(intBetween(rng, ...SIZES[size].neutral) * scale.neutral),
   }));
   // You start in one of the southernmost places, everyone else as far away as can be, give or take.

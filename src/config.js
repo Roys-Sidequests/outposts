@@ -3,7 +3,7 @@ export const NEUTRAL = -1;
 export const HUMAN = 0;
 
 export const TICK = 1 / 60; // seconds per simulation step
-export const GROUP_SPEED = 31; // units per second
+export const GROUP_SPEED = 37; // units per second
 export const MEET_DISTANCE = 9; // hostile rows whose soldiers come closer than this fight
 
 // Troops always need this long to leave a place, however many there are.
@@ -45,7 +45,7 @@ export const SIGHT = 70;
 // How long a match should take. `unit` tells the computer players how big "a few troops" is here,
 // and `pace` lets them take more time to think when everything grows more slowly.
 export const MODES = {
-  standard: { name: 'Standard', text: 'About 2 to 4 minutes.', start: 10, rate: 1, cap: 1, neutral: 1, unit: 1, settle: 50, pace: 1 },
+  standard: { name: 'Standard', text: 'About 2 minutes.', start: 10, rate: 1, cap: 1, neutral: 1, unit: 1, settle: 50, pace: 1 },
   extended: { name: 'Extended', text: 'About 5 minutes, with bigger armies.', start: 100, rate: 1.4, cap: 5, neutral: 7, unit: 6, settle: 170, pace: 2 },
 };
 
@@ -61,7 +61,7 @@ export const BOOSTS = {
 
 // How each difficulty *thinks*. Nothing here changes the rules: no extra troops, growth or speed.
 export const AI_LEVELS = {
-  easy: { think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false, turn: 0, areas: false, supply: false },
+  easy: { think: [7, 12], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 6, regroup: false, turn: 0, areas: false, supply: false },
   normal: { think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true, turn: 0.6, areas: true, supply: true },
-  hard: { think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, turn: 1, areas: true, supply: true, lookahead: { seconds: 18, candidates: 6 } },
+  hard: { think: [0.5, 0.9], sources: 2, actions: 2, defend: 1, foresight: true, patience: true, margin: 3, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, turn: 1, areas: true, supply: true, lookahead: { seconds: 12, candidates: 6 } },
 };

@@ -266,7 +266,7 @@ function readSettings() {
   const settings = {
     tab: chosen('tab').value,
     set: setOf(pickedLevel),
-    mapId: chosen('map').value, mode: chosen('mode').value, fog: chosen('fog').value === 'on', boost: chosen('boost').value,
+    mapId: $('map').value, mode: chosen('mode').value, fog: chosen('fog').value === 'on', boost: chosen('boost').value,
     opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value,
   };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage is optional */ }
@@ -280,7 +280,7 @@ const fill = (box, group, options) => $(box).replaceChildren(...options.map(({ i
   return label;
 }));
 const listOf = (table) => Object.entries(table).map(([id, { name }]) => ({ id, name }));
-fill('maps', 'map', MAPS);
+$('map').replaceChildren(...MAPS.map(({ id, name }) => new Option(name, id)));
 fill('mode', 'mode', listOf(MODES));
 fill('boost', 'boost', listOf(BOOSTS));
 function explain() {
@@ -296,7 +296,7 @@ function restoreSettings() {
     const radios = [...document.querySelectorAll(`input[name=${name}]`)];
     (radios.find((r) => r.value === String(value)) ?? radios.find((r) => r.value === fallback)).checked = true;
   };
-  pick('map', saved.mapId, MAPS[0].id);
+  $('map').value = mapById(saved.mapId) ? saved.mapId : MAPS[0].id;
   pick('opponents', saved.opponents, '1');
   pick('difficulty', saved.difficulty, 'easy');
   pick('tab', saved.tab, 'ladder');

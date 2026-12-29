@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AREA_GROWTH, BOOSTS, MARCH_TIME, NEUTRAL, SUPPLY_EVERY } from '../src/config.js';
-import { applyCommand, createMatch, fight, grown, rowsOf, step, troopsIn } from '../src/rules.js';
+import { forecast } from '../src/ai.js';
+import { applyCommand, arrivalOf, createMatch, fight, grown, heldUp, rowsOf, step, troopsIn } from '../src/rules.js';
 
 /** A small hand-made match. Each region is [owner, troops, x, y, changes]. Nothing grows unless a test says so. */
 function match(...list) {
@@ -206,10 +207,12 @@ test('it always takes 5 seconds until everybody has left, however many there are
 test('troops who join while everybody is leaving go along, so the place really ends up empty', () => {
   const m = match([0, 40, 50, 100, { rate: 2, cap: 100 }], [NEUTRAL, 9999, 350], far);
   send(m, 0, [0], 1);
-  run(m, MARCH_TIME + 0.02);
+  run(m, 2);
+  m.regions[0].troops += 10; // friends who walk in meanwhile
+  run(m, MARCH_TIME - 2 + 0.02);
   assert.ok(m.regions[0].troops < 0.1);
   const marching = m.groups.reduce((sum, g) => sum + g.count, 0);
-  assert.ok(marching >= 49 && marching <= 50, String(marching));
+  assert.equal(marching, 50);
 });
 
 test('All sends every troop, Half sends half rounded down', () => {
@@ -382,8 +385,7 @@ test('an army can be split while it is still leaving, without counting anybody t
   redirect(m, 0, m.groups[0].march, 2, true);
   run(m, MARCH_TIME);
   assert.ok(m.regions[0].troops < 2.5);
-  const out = total(m, () => true);
-  assert.ok(out >= 44 && out <= 45, String(out));
+  assert.equal(total(m, () => true), 40);
 });
 
 test('nobody can give orders to a rival army, to nowhere, or to one that is gone', () => {
@@ -469,4 +471,55 @@ test('sending everybody from a place with a supply line never sends anybody twic
   send(m, 0, [0], 2);
   run(m, MARCH_TIME + 1);
   assert.equal(m.regions[0].troops + m.regions[1].troops - 5 + m.groups.reduce((sum, g) => sum + g.count, 0), 40);
+});
+
+test('a place grows nothing while a march walks out of it, and starts again when the last row has left', () => {
+  const m = match([0, 40, 50, 100, { rate: 1, cap: 100 }], [0, 5, 350], far);
+  applyCommand(m, { type: 'send', owner: 0, from: [0], to: 1, half: true });
+  const all = () => m.regions[0].troops + m.groups.filter((g) => g.from === 0 && g.wait === 0).reduce((sum, g) => sum + g.count, 0);
+  run(m, MARCH_TIME - 0.1);
+  assert.ok(Math.abs(all() - 40) < 1e-6);
+  run(m, 1.1);
+  assert.ok(all() > 40.8);
+});
+
+test('a place grows nothing from the first row in to the last, whoever is walking in', () => {
+  for (const attacker of [0, 1]) {
+    const m = match([attacker, 20, 50], [0, 60, 150, 100, { rate: 1, cap: 200 }], far);
+    send(m, attacker, [0], 1);
+    const last = () => Math.max(...m.groups.map((g) => arrivalOf(m, g)));
+    const first = () => Math.min(...m.groups.map((g) => arrivalOf(m, g)));
+    run(m, first() - 0.05);
+    assert.ok(m.regions[1].troops > 60, 'still growing while they are on the road');
+    run(m, 0.1);
+    const { troops } = m.regions[1];
+    const landed = m.groups.reduce((sum, g) => sum + g.count, 0);
+    assert.ok(heldUp(m).has(1));
+    run(m, last() - 0.02);
+    const now = m.groups.reduce((sum, g) => sum + g.count, 0);
+    assert.ok(Math.abs(m.regions[1].troops - (troops + (attacker ? -1 : 1) * (landed - now))) < 1e-6);
+    run(m, 0.5);
+    assert.ok(!heldUp(m).has(1));
+  }
+});
+
+test('troops that turn away let a place grow again, and supply lines never stop it', () => {
+  const m = match([1, 20, 50], [0, 60, 150], far);
+  send(m, 1, [0], 1);
+  run(m, Math.min(...m.groups.map((g) => arrivalOf(m, g))) + 0.05);
+  assert.ok(heldUp(m).has(1));
+  applyCommand(m, { type: 'redirect', owner: 1, march: m.groups[0].march, to: 2, half: false });
+  assert.ok(!heldUp(m).has(1));
+  const s = match([0, 20, 50, 100, { rate: 2, cap: 100 }], [0, 5, 200], far);
+  supply(s, 0, 0, 1);
+  for (let i = 0; i < 1200; i++) { step(s, 1 / 60); assert.equal(heldUp(s).size, 0); }
+});
+
+test('the computer players foresee exactly what the pause does', () => {
+  const m = match([1, 30, 50], [0, 60, 200, 100, { rate: 1, cap: 200 }], [0, 12, 350], far);
+  send(m, 1, [0], 1);
+  send(m, 0, [2], 1);
+  const { troops } = forecast(m, m.regions[1], 12);
+  run(m, 12);
+  assert.ok(Math.abs(troops - m.regions[1].troops) <= 1.1, `${troops} foreseen, ${m.regions[1].troops} came true`);
 });

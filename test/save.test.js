@@ -38,9 +38,12 @@ test('a match saved by the last few versions can still be resumed', () => {
   while (!match.groups.length) advance(match, 1 / 60);
   match.players.forEach((p) => { p.boost = 'nolimit'; p.shots = 0; });
   match.regions.forEach((r) => { r.fort = false; });
-  match.groups.forEach((g) => { g.turned = false; g.supply = false; });
+  match.groups.forEach((g) => { g.turned = false; g.supply = false; g.landing = false; });
   match.regions.forEach((r) => Object.assign(r, { supply: null, keep: 0, supplyWait: 0 }));
   const old = structuredClone(match);
+  old.version = 7;
+  old.groups.forEach((g) => { delete g.landing; });
+  assert.deepEqual(unpack(pack(old, false)).match, match);
   old.version = 6;
   delete old.fog;
   old.regions.forEach((r) => { delete r.supply; delete r.keep; delete r.supplyWait; });
@@ -105,4 +108,18 @@ test('damaged or outdated saves are refused instead of crashing', () => {
   spoil((m) => { m.players[1].level = 'toString'; });
   spoil((m) => { m.players.length = 1; });
   spoil((m) => { m.regions.forEach((r) => { r.owner = 1; }); m.groups = []; });
+});
+
+test('a match saved on the old Europe map moves over to the new borders', () => {
+  const match = newMatch({ mapId: 'europe', opponents: 2, difficulty: 'normal', seed: 3 });
+  while (!match.groups.some((g) => g.wait === 0) && match.time < 60) advance(match, 1 / 30);
+  const old = structuredClone(match);
+  old.version = 7;
+  old.height += 9;
+  old.regions.forEach((r) => { r.x += 5; r.y -= 7; });
+  old.groups.forEach((g) => { delete g.landing; g.x += 5; g.y -= 7; });
+  const { match: moved } = unpack(pack(old, false));
+  assert.deepEqual(moved.regions, match.regions);
+  moved.groups.forEach((g, i) => assert.ok(Math.hypot(g.x - match.groups[i].x, g.y - match.groups[i].y) < 0.01));
+  for (let i = 0; i < 600; i++) advance(moved, 1 / 30);
 });

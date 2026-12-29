@@ -47,13 +47,47 @@ const nearlyFull = (state, region) =>
 /** Seconds the owner of `a` needs to walk from there to `b`. */
 const eta = (state, a, b) => pathLength(a, b) / speedOf(state, a.owner);
 
-/** Who will hold a region, with how many troops, `t` seconds from now, given the groups on their way. */
-export function forecast(state, region, t, groups = state.groups) {
+/** When a region will not grow, because marches walk out of it or into it: [from, until] pairs in order, no overlaps. */
+function pauses(state, region, groups, landing) {
+  const marches = new Map();
+  let out = 0;
+  for (const g of groups) {
+    if (g.supply) continue;
+    if (g.from === region.id && g.wait > out) out = g.wait;
+    if (g.to !== region.id) continue;
+    const at = arrivalOf(state, g);
+    const span = marches.get(g.march);
+    if (!span) marches.set(g.march, [g.landing ? 0 : at, at]);
+    else {
+      span[0] = Math.min(span[0], g.landing ? 0 : at);
+      span[1] = Math.max(span[1], at);
+    }
+  }
+  const spans = [...marches.values()];
+  if (out) spans.push([0, out]);
+  if (landing < Infinity) spans.push([landing, Infinity]);
+  spans.sort((a, b) => a[0] - b[0]);
+  let end = 0;
+  for (const span of spans) {
+    span[0] = Math.max(span[0], end);
+    end = span[1] = Math.max(span[1], end);
+  }
+  return spans;
+}
+
+/**
+ * Who will hold a region, with how many troops, `t` seconds from now, given the groups on their way.
+ * `landing`: from when on an attack being considered would be walking in, which stops the growth.
+ */
+export function forecast(state, region, t, groups = state.groups, landing = Infinity) {
   let { owner } = region;
   let troops = Math.max(0, region.troops - leaving(state, region));
   let now = 0;
+  const still = pauses(state, region, groups, landing);
   const grow = (until) => {
-    troops = grown(state, region, troops, until - now, owner);
+    let time = until - now;
+    for (const [a, b] of still) time -= Math.max(0, Math.min(b, until) - Math.max(a, now));
+    if (time > 0) troops = grown(state, region, troops, time, owner);
     now = until;
   };
   const arrivals = groups
@@ -213,7 +247,7 @@ function findAttacks(state, me, level, mine, busy, commands) {
       const time = eta(state, source, target) + MARCH_TIME; // when the last row is in
       // Patience: somebody else is about to hit this region, so arrive after them, not before.
       if (level.patience && rivals.some((g) => arrivalOf(state, g) > eta(state, source, target) - 0.3)) continue;
-      const outcome = forecast(state, target, time, visible);
+      const outcome = forecast(state, target, time, visible, eta(state, sources[0], target));
       if (outcome.owner === me) break; // already on its way to being ours
       // Against a rival, wait until clearly stronger: they can send help too.
       const need = outcome.troops * armorOf(state, target, outcome.owner) * (target.owner === NEUTRAL ? 1 : edge) + level.margin * unit + 1;
@@ -311,7 +345,7 @@ function regroup(state, me, mine, busy, send) {
   if (!enemies.length || mine.length < 2) return;
   const danger = (r) => Math.min(...enemies.map((e) => eta(state, r, e)));
   const front = mine.reduce((a, b) => (danger(b) < danger(a) ? b : a));
-  const back = mine.find((r) => r !== front && r.supply === null && !busy.has(r.id) && freeTroops(state, r) >= r.cap * 0.5 && danger(r) > danger(front) + 1);
+  const back = mine.find((r) => r !== front && r.supply === null && !busy.has(r.id) && nearlyFull(state, r) && danger(r) > danger(front) + 1);
   const coming = state.groups.filter((g) => g.owner === me && g.to === front.id).reduce((sum, g) => sum + g.count, 0);
   if (back && front.troops + coming < front.cap * 1.5) send([back], front);
 }

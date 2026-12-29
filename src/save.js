@@ -4,8 +4,8 @@
 import { AREAS, areaOf } from './areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
 import { LADDER } from './ladder.js';
-import { mapById } from './map.js';
-import { isAlive, STATE_VERSION } from './rules.js';
+import { mapById, radiusOf } from './map.js';
+import { isAlive, pathLength, STATE_VERSION } from './rules.js';
 
 const KEY = 'outposts.match';
 
@@ -40,6 +40,27 @@ function upgrade(match) {
     for (const r of match.regions) Object.assign(r, { supply: null, keep: 0, supplyWait: 0 });
     for (const group of match.groups) group.supply = false;
   }
+  if (match.version === 7) { // before places stood still while troops walk in or out
+    match.version = 8;
+    for (const group of match.groups) group.landing = false;
+    if (match.mapId === 'europe') redrawn(match);
+  }
+}
+
+/** The borders of a map changed since the match was saved: move everything along. */
+function redrawn(match) {
+  const map = mapById(match.mapId);
+  const paths = match.groups.map((g) => pathLength(match.regions[g.from], match.regions[g.to]));
+  Object.assign(match, { width: map.width, height: map.height });
+  match.regions.forEach((r, i) => Object.assign(r, { x: map.regions[i].x, y: map.regions[i].y, r: radiusOf(map.regions[i]) }));
+  match.groups.forEach((g, i) => { // just as far along its way as before
+    const [from, to] = [match.regions[g.from], match.regions[g.to]];
+    const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const left = pathLength(from, to) * Math.min(1, g.left / (paths[i] || 1));
+    const back = left + to.r / 2;
+    const [dx, dy] = [(to.x - from.x) / d, (to.y - from.y) / d];
+    Object.assign(g, { dx, dy, left, x: to.x - dx * back, y: to.y - dy * back });
+  });
 }
 
 const number = Number.isFinite;
@@ -61,7 +82,7 @@ function playable(m) {
       Object.hasOwn(SIZES, r.size) && Object.hasOwn(KINDS, r.kind) &&
       typeof r.fort === 'boolean' && (r.supply === null || isRegion(r.supply)) && atLeast(0, r.keep) && number(r.supplyWait) && Object.hasOwn(AREAS[m.mapId], r.area) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
     groups.every((g) => isPlayer(g.owner) && isRegion(g.from) && isRegion(g.to) && Number.isInteger(g.count) &&
-      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean' && typeof g.turned === 'boolean' && typeof g.supply === 'boolean') &&
+      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean' && typeof g.turned === 'boolean' && typeof g.supply === 'boolean' && typeof g.landing === 'boolean') &&
     isAlive(m, HUMAN) &&
     players.some((_, i) => i !== HUMAN && isAlive(m, i))
   );

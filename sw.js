@@ -1,6 +1,6 @@
 // Keeps a complete copy of the game on the phone, so it works without internet.
 // The next two lines are written by `npm run stamp`; run it after changing any file.
-const VERSION = '2fcb81dab088';
+const VERSION = 'c21d5591fef5';
 const FILES = ["./","index.html","style.css","manifest.webmanifest","src/ai.js","src/areas.js","src/config.js","src/fog.js","src/input.js","src/ladder.js","src/main.js","src/map.js","src/maps.js","src/match.js","src/progress.js","src/random.js","src/render.js","src/rules.js","src/save.js","src/score.js","src/shapes.js","src/sound.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png"];
 const CACHE = `outposts-${VERSION}`;
 
