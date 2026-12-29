@@ -12,7 +12,10 @@ const midMatch = (difficulty = 'hard', seconds = 20, mode = 'standard') => {
 test('a saved match comes back exactly, with troops on the march and the Half/All choice', () => {
   const match = midMatch();
   while (!match.groups.length) advance(match, 1 / 60);
-  assert.deepEqual(unpack(pack(match, true)), { match, half: true });
+  assert.deepEqual(unpack(pack(match, true)), { match, half: true, level: null });
+  assert.equal(unpack(pack(match, true, 4)).level, 4);
+  for (const odd of [0, 99, 'length', '4x', {}]) assert.equal(unpack(pack(match, true, odd)).level, null);
+  assert.equal(unpack(JSON.stringify({ match, half: true })).level, null, 'saved before the ladder');
   assert.equal(unpack(pack(match, false)).half, false);
   const long = midMatch('normal', 20, 'extended');
   assert.deepEqual(unpack(pack(long, false)).match, long);

@@ -3,19 +3,20 @@
 // like a playable match is thrown away rather than risking a broken game.
 import { AREAS, areaOf } from './areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
+import { LADDER } from './ladder.js';
 import { mapById } from './map.js';
 import { isAlive, STATE_VERSION } from './rules.js';
 
 const KEY = 'outposts.match';
 
-export const pack = (match, half) => JSON.stringify({ match, half });
+export const pack = (match, half, level = null) => JSON.stringify({ match, half, level });
 
-/** Returns { match, half }, or null when the text is not a match that can be carried on. */
+/** `level` is the ladder level being played, or null for a match of your own. Returns { match, half, level }, or null when the text is not a match that can be carried on. */
 export function unpack(text) {
   try {
-    const { match, half } = JSON.parse(text);
+    const { match, half, level } = JSON.parse(text);
     upgrade(match);
-    return playable(match) ? { match, half: half === true } : null;
+    return playable(match) ? { match, half: half === true, level: Object.hasOwn(LADDER, level - 1) ? level : null } : null;
   } catch {
     return null;
   }
@@ -61,8 +62,8 @@ function playable(m) {
 }
 
 // Storage can be full or switched off (private browsing). The game must simply carry on without it.
-export function saveMatch(match, half) {
-  try { localStorage.setItem(KEY, pack(match, half)); } catch { /* no saving here */ }
+export function saveMatch(match, half, level) {
+  try { localStorage.setItem(KEY, pack(match, half, level)); } catch { /* no saving here */ }
 }
 export function loadMatch() {
   try {

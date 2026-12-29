@@ -2,9 +2,11 @@
 import { AREAS } from './areas.js';
 import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { createInput } from './input.js';
+import { LADDER } from './ladder.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
 import { advance, drawBoosts, newMatch } from './match.js';
+import { isOpen, loadStars, nextLevel, recordWin } from './progress.js';
 import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
 import { applyCommand } from './rules.js';
 import { clearMatch, loadMatch, saveMatch } from './save.js';
@@ -18,6 +20,7 @@ const sound = createSound();
 let match = null;
 let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
 let half = false;
+let level = null; // the ladder level being played, null in a match of your own
 let aiming = false; // the Bombard button is on, waiting for a target
 let lastFrame = 0;
 let owed = 0; // time not yet simulated
@@ -68,17 +71,20 @@ function show(name) {
   if (match) aim(false);
   if (name === 'start') offerResume();
   if (name === 'start') drawRivals();
+  if (name === 'paused') $('paused-title').textContent = level ? `Level ${level}, paused` : 'Paused';
   if (name === 'paused') listBoosts($('match-boosts'), match.players.map((p) => p.boost));
 }
 
-function play(settings) {
-  enter(newMatch(settings), false);
+function play(settings, ladderLevel = null) {
+  enter(newMatch(settings), false, ladderLevel);
 }
+const playLevel = (number, boost) => play({ ...LADDER[number - 1], boost }, number);
 
 /** Start playing a match, new or resumed. */
-function enter(nextMatch, nextHalf) {
+function enter(nextMatch, nextHalf, nextLevel) {
   clearTimeout(endTimer);
   match = nextMatch;
+  level = nextLevel;
   renderer.reset();
   setHalf(nextHalf);
   buildPowerBar();
@@ -101,34 +107,56 @@ const SAVE_EVERY = 2; // seconds of match time
 let savedAt = 0;
 function save() {
   if (match.status !== 'playing') return;
-  saveMatch(match, half);
+  saveMatch(match, half, level);
   savedAt = match.time;
 }
 
+let hasSaved = false;
 function offerResume() {
   const saved = loadMatch();
   $('saved').hidden = !saved;
-  $('play').textContent = saved ? 'New match' : 'Play';
+  hasSaved = !!saved;
+  showChoice();
   $('play').classList.toggle('primary', !saved);
   if (!saved) return;
   const count = saved.match.players.length - 1;
-  const level = saved.match.difficulty;
-  $('saved-info').textContent =
-    `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${level}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
-  $('continue').onclick = () => enter(saved.match, saved.half);
+  $('saved-info').textContent = saved.level ? `Level ${saved.level}, ${clockText(saved.match.time)}` :
+    `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${saved.match.difficulty}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
+  $('continue').onclick = () => enter(saved.match, saved.half, saved.level);
 }
 
 function finish() {
   clearMatch();
   $('result').textContent = match.status === 'won' ? 'You won' : 'You lost';
-  $('summary').textContent = `Match time ${clockText(match.time)}`;
+  const won = match.status === 'won';
+  let summary = `Match time ${clockText(match.time)}`;
+  $('stars').hidden = !(level && won);
+  $('next').hidden = !(level && won && level < LADDER.length);
+  $('again').classList.toggle('primary', $('next').hidden);
+  $('again').textContent = level ? 'Try again' : 'Play again';
+  if (level && won) {
+    const stars = recordWin(level, match.time);
+    const [three, two] = LADDER[level - 1].stars;
+    $('stars').innerHTML = `${'★'.repeat(stars)}<b>${'★'.repeat(3 - stars)}</b>`;
+    $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
+    if (stars < 3) summary += `. Win within ${clockText(stars === 2 ? three : two)} for ${stars + 1} stars.`;
+    else if (level === LADDER.length) summary += '. You beat the last level!';
+    pickedLevel = nextLevel(loadStars());
+  }
+  if (level) $('result').textContent = `Level ${level} ${won ? 'won' : 'lost'}`;
+  $('summary').textContent = summary;
   // Leave a moment to see the last capture.
   endTimer = setTimeout(() => show('end'), 900);
 }
 
 // Restart and Play again repeat the match on screen, whatever is picked on the start screen.
-const sameAgain = () => play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty });
-$('play').onclick = () => play({ ...readSettings(), rivalBoosts: nextBoosts });
+const sameAgain = () => (level ? playLevel(level, match.players[HUMAN].boost) : play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty }));
+$('next').onclick = () => playLevel(level + 1, match.players[HUMAN].boost);
+$('play').onclick = () => {
+  const settings = readSettings();
+  if (settings.tab === 'ladder') playLevel(pickedLevel, settings.boost);
+  else play({ ...settings, rivalBoosts: nextBoosts });
+};
 $('again').onclick = sameAgain;
 $('restart').onclick = sameAgain;
 $('resume').onclick = () => show('game');
@@ -143,12 +171,48 @@ function setHalf(value) {
   for (const span of $('amount').children) span.classList.toggle('on', (span.dataset.amount === 'half') === half);
 }
 
+// ---------- ladder ----------
+let pickedLevel = nextLevel(loadStars());
+/** Show the ladder or the settings of your own match, whichever is picked. */
+function showChoice() {
+  const ladder = chosen('tab').value === 'ladder';
+  $('ladder').hidden = !ladder;
+  $('custom').hidden = ladder;
+  $('howto').hidden = !ladder || hasSaved || loadStars().some((n) => n > 0); // only until you know how it works
+  $('play').textContent = ladder ? `Play level ${pickedLevel}` : hasSaved ? 'New match' : 'Play';
+  if (!ladder) return;
+  const stars = loadStars();
+  $('levels').replaceChildren(...LADDER.map((_, i) => {
+    const number = i + 1;
+    const label = document.createElement('label');
+    const radio = Object.assign(document.createElement('input'), {
+      type: 'radio', name: 'level', value: number, checked: number === pickedLevel, disabled: !isOpen(stars, number),
+    });
+    radio.setAttribute('aria-label', `Level ${number}, ${stars[i]} of 3 stars`);
+    const face = document.createElement('span');
+    const row = Object.assign(document.createElement('i'), { textContent: '★'.repeat(stars[i]) });
+    face.append(String(number), row);
+    label.append(radio, face);
+    return label;
+  }));
+  const { mapId, opponents, difficulty, mode, stars: [three, two] } = LADDER[pickedLevel - 1];
+  $('level-title').textContent =
+    `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}`;
+  $('level-info').textContent = `3 stars: win within ${clockText(three)}. 2 stars: ${clockText(two)}.`;
+}
+$('levels').onchange = (e) => { pickedLevel = Number(e.target.value); showChoice(); showRivals(); };
+for (const tab of document.querySelectorAll('input[name=tab]')) tab.onchange = () => { showChoice(); showRivals(); };
+
 // ---------- boosts ----------
 // Rivals draw theirs before the match, so you can see them while picking your own.
 let nextBoosts = [];
 function drawRivals() {
   nextBoosts = drawBoosts(Number(chosen('opponents').value));
-  listBoosts($('rival-boosts'), [null, ...nextBoosts]);
+  showRivals();
+}
+function showRivals() {
+  const { opponents, seed } = LADDER[pickedLevel - 1];
+  listBoosts($('rival-boosts'), [null, ...(chosen('tab').value === 'ladder' ? drawBoosts(opponents, seed) : nextBoosts)]);
 }
 /** One colored dot and name per player; null leaves a player out. */
 function listBoosts(box, boosts) {
@@ -186,6 +250,7 @@ const SETTINGS_KEY = 'outposts.settings';
 const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
 function readSettings() {
   const settings = {
+    tab: chosen('tab').value,
     mapId: chosen('map').value, mode: chosen('mode').value, boost: chosen('boost').value,
     opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value,
   };
@@ -219,6 +284,7 @@ function restoreSettings() {
   pick('map', saved.mapId, MAPS[0].id);
   pick('opponents', saved.opponents, '1');
   pick('difficulty', saved.difficulty, 'easy');
+  pick('tab', saved.tab, 'ladder');
   pick('mode', saved.mode, 'standard');
   pick('boost', saved.boost, 'nolimit');
   explain();

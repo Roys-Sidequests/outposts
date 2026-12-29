@@ -78,7 +78,8 @@ export function createInput(canvas, { toMap, getMatch, isActive, onSend, isAimin
 
   // Keep Safari from scrolling, zooming or showing the magnifier.
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  // The start screen may scroll when it does not fit.
+  document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('#start')) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   return {

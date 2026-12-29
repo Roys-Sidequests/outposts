@@ -6,6 +6,8 @@
   --quiet: #a9b4c3;
   --you: #4da3ff;
   --ink: #0d121a;
+  --star: #ffc94a;
+  --star-dark: #8a5f00;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -83,14 +85,35 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .bombard[aria-pressed=true] { background: var(--text); color: var(--ink); }
 .bombard:disabled { opacity: .4; }
 .tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-#saved-info { font-size: 15px; }
+#saved-info { display: block; font-size: 13px; font-weight: 500; line-height: 1.2; }
+#continue { line-height: 1.2; }
+.tabs { display: grid; grid-template-columns: 1fr 1.4fr; padding: 4px; border-radius: 14px; background: var(--panel); }
+.tabs label { position: relative; cursor: pointer; }
+.tabs input { position: absolute; inset: 0; opacity: 0; }
+.tabs span { display: grid; place-items: center; height: 36px; border-radius: 10px; color: var(--quiet); font-weight: 600; }
+.tabs input:checked + span { background: var(--text); color: var(--ink); }
+#start { overflow-y: auto; justify-content: safe center; }
+#ladder, #custom { display: grid; gap: inherit; }
+.levels { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.levels label { position: relative; cursor: pointer; }
+.levels input { position: absolute; inset: 0; opacity: 0; }
+.levels span { display: grid; place-content: center; justify-items: center; height: 48px; border-radius: 12px; background: var(--panel); font-weight: 600; line-height: 1.15; }
+.levels input:disabled + span { opacity: .4; }
+.levels input:checked + span { background: var(--text); color: var(--ink); }
+.levels i { font-style: normal; font-size: 10px; letter-spacing: 1px; height: 12px; color: var(--star); }
+.levels input:checked + span i { color: var(--star-dark); }
+.level-title { font-weight: 600; }
+.level-title + .hint { margin-top: -6px; }
+.stars { font-size: 44px; line-height: 1; letter-spacing: 6px; color: var(--star); }
+.stars b { color: var(--line); font-weight: inherit; }
 .help { margin: 0; padding-left: 18px; color: var(--quiet); font-size: 15px; line-height: 1.35; display: grid; gap: 4px; }
 .tip.news { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 34px); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }
 .music[aria-pressed=false] { color: var(--quiet); }
-#start .corner { position: absolute; right: 28px; top: max(16px, env(safe-area-inset-top)); width: 48px; min-height: 48px; padding: 0; }
+.title { display: flex; align-items: center; justify-content: space-between; }
+#start .corner { width: 44px; min-height: 44px; padding: 0; }
 .setting { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
 .setting.wide { grid-template-columns: 1fr; gap: 6px; }
 .label { font-weight: 600; }
@@ -118,7 +141,6 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   .screen { gap: 8px; }
   h1 { font-size: 32px; }
   #start { padding-top: 12px; padding-bottom: 12px; }
-  #howto:has(+ .saved:not([hidden])) { display: none; }
   #start { gap: 7px; }
   .hint { margin-top: -4px; font-size: 13px; }
   .lead { margin-bottom: 6px; }
@@ -131,7 +153,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 @media (max-height: 640px) {
   #paused { gap: 8px; }
   #paused button { min-height: 44px; }
-  #start { gap: 5px; overflow-y: auto; justify-content: safe center; }
+  #start { gap: 5px; }
   #start .choice span { height: 35px; }
   #start button { min-height: 44px; }
   #start h1 { font-size: 26px; }
@@ -139,5 +161,8 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   #start .setting.wide { gap: 3px; }
   #howto { font-size: 14px; }
   #mode-text { display: none; }
+  .tabs { padding: 3px; }
+  .tabs span { height: 30px; }
+  .levels span { height: 42px; }
   .boosts, .lead, .saved { margin-bottom: 2px; }
 }
