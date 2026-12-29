@@ -100,7 +100,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .levels label { position: relative; cursor: pointer; }
 .levels input { position: absolute; inset: 0; opacity: 0; }
 .levels span { display: grid; place-content: center; justify-items: center; height: 48px; border-radius: 12px; background: var(--panel); font-weight: 600; line-height: 1.15; }
-#levels button { grid-column: span 3; min-height: 0; padding: 0; font-size: 16px; }
+#start #levels button { grid-column: span 3; min-height: 0; padding: 0; font-size: 16px; }
 .levels input:disabled + span { opacity: .4; }
 .levels input:checked + span { background: var(--text); color: var(--ink); }
 .levels i { font-style: normal; font-size: 10px; letter-spacing: 1px; height: 12px; color: var(--star); }
