@@ -93,6 +93,8 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .tabs span { display: grid; place-items: center; height: 36px; border-radius: 10px; color: var(--quiet); font-weight: 600; }
 .tabs input:checked + span { background: var(--text); color: var(--ink); }
 #start { overflow-y: auto; justify-content: safe center; }
+#paused { overflow-y: auto; justify-content: safe center; }
+#play { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 0 0 6px var(--bg); } /* always in view, even if the rest has to scroll */
 #ladder, #custom { display: grid; gap: inherit; }
 .levels { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .levels label { position: relative; cursor: pointer; }
@@ -147,6 +149,8 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   .saved { margin-bottom: 6px; gap: 6px; }
   .choice span { height: 40px; }
   .choice { gap: 6px; }
+  #mode-text { display: none; }
+  .levels span { height: 39px; }
   #start button { min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .power i { transition: none; } }
@@ -160,9 +164,10 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   #start .label { font-size: 15px; }
   #start .setting.wide { gap: 3px; }
   #howto { font-size: 14px; }
-  #mode-text { display: none; }
+  .levels span { height: 34px; }
   .tabs { padding: 3px; }
   .tabs span { height: 30px; }
-  .levels span { height: 42px; }
+  .levels { gap: 5px; }
+  .help { font-size: 14px; gap: 2px; }
   .boosts, .lead, .saved { margin-bottom: 2px; }
 }

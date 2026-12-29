@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AREA_GROWTH, BOOSTS, GROUP_SPEED, MARCH_TIME, NEUTRAL } from '../src/config.js';
+import { AREA_GROWTH, BOOSTS, MARCH_TIME, NEUTRAL, SUPPLY_EVERY } from '../src/config.js';
 import { applyCommand, createMatch, fight, grown, rowsOf, step, troopsIn } from '../src/rules.js';
 
 /** A small hand-made match. Each region is [owner, troops, x, y, changes]. Nothing grows unless a test says so. */
@@ -416,4 +416,57 @@ test('holding a whole area makes it grow faster, until one place is lost', () =>
   assert.equal(grown(m, m.regions[2], 0, 10), 10, 'the other area is shared');
   m.regions[1].owner = 1;
   assert.equal(grown(m, m.regions[0], 0, 10), 10);
+});
+
+const supply = (m, owner, from, to) => applyCommand(m, { type: 'supply', owner, from, to });
+
+test('a supply line passes on new troops and leaves the garrison at home', () => {
+  const m = match([0, 20, 50, 100, { rate: 1, cap: 100 }], [0, 5, 200], far);
+  assert.equal(supply(m, 0, 0, 1).length, 1);
+  run(m, 30);
+  assert.ok(m.regions[0].troops >= 20 && m.regions[0].troops < 20 + SUPPLY_EVERY + 1.1);
+  const total = m.regions[0].troops + m.regions[1].troops + m.groups.reduce((sum, g) => sum + g.count, 0);
+  assert.ok(Math.abs(total - 55) < 0.01, 'nobody lost, nobody counted twice');
+  assert.ok(m.regions[1].troops > 20);
+  supply(m, 0, 0, 0);
+  run(m, 10);
+  assert.equal(m.groups.length, 0);
+  assert.ok(m.regions[0].troops > 29);
+});
+
+test('a full place keeps half its limit at home, so it grows at full speed again', () => {
+  const m = match([0, 100, 50, 100, { rate: 1, cap: 100 }], [0, 5, 200], far);
+  supply(m, 0, 0, 1);
+  run(m, SUPPLY_EVERY + 0.1);
+  assert.ok(m.regions[0].troops < 51.5);
+});
+
+test('a supply line ends when either end is lost, and only links your own places', () => {
+  const m = match([0, 20, 50], [0, 5, 200], [1, 99, 350], [NEUTRAL, 5, 50, 500]);
+  for (const [who, from, to] of [[0, 0, 2], [0, 0, 3], [1, 0, 1], [0, 2, 0], [0, 0, 99], [0, 0, 0]]) assert.deepEqual(supply(m, who, from, to), []);
+  supply(m, 0, 0, 1);
+  m.regions[1].owner = 1;
+  run(m, 0.1);
+  assert.equal(m.regions[0].supply, null);
+  m.regions[1].owner = 0;
+  supply(m, 0, 0, 1);
+  send(m, 1, [2], 0);
+  while (m.regions[0].owner === 0) step(m, 1 / 60);
+  assert.equal(m.regions[0].supply, null);
+});
+
+test('two places cannot supply each other: the newer line wins', () => {
+  const m = match([0, 20, 50], [0, 5, 200], far);
+  supply(m, 0, 0, 1);
+  supply(m, 0, 1, 0);
+  assert.deepEqual(m.regions.slice(0, 2).map((r) => r.supply), [null, 0]);
+});
+
+test('sending everybody from a place with a supply line never sends anybody twice', () => {
+  const m = match([0, 40, 50], [0, 5, 200], [NEUTRAL, 900, 350, 400], far);
+  supply(m, 0, 0, 1);
+  m.regions[0].keep = 10;
+  send(m, 0, [0], 2);
+  run(m, MARCH_TIME + 1);
+  assert.equal(m.regions[0].troops + m.regions[1].troops - 5 + m.groups.reduce((sum, g) => sum + g.count, 0), 40);
 });

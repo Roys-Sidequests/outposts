@@ -1,5 +1,6 @@
 // Computer players. They only look at what is on screen and only return commands a human could give.
 import { AI_LEVELS, AREA_GROWTH, BOOSTS, MARCH_TIME, MODES, NEUTRAL } from './config.js';
+import { viewOf } from './fog.js';
 import { between, random } from './random.js';
 import { applyCommand, armorOf, arrivalOf, freeTroops, grown, headingTo, holderOf, leaving, pathLength, speedOf, step, strike, troopsIn } from './rules.js';
 
@@ -15,12 +16,16 @@ export function runComputerPlayers(state) {
       thinking = true;
     }
     player.nextThink = state.time + between(state, ...level.think) * MODES[state.mode].pace;
-    for (const command of decide(state, owner, level)) events.push(...applyCommand(state, command));
+    const known = state.fog ? viewOf(state, owner) : state;
+    const commands = decide(known, owner, level);
+    state.seed = known.seed; // the dice were rolled on the copy
+    for (const command of commands) events.push(...applyCommand(state, command));
   });
   return events;
 }
 
 const GUARD_TIME = 16; // seconds: rivals closer than this are a threat to an empty region
+const QUIET = 2.5; // seconds further from the rivals than our front line
 const WAIT_BIAS = 0.98;
 
 /** How much a place is worth having: mostly what it grows, and a little for how much it can hold. */
@@ -84,6 +89,7 @@ export function decide(state, me, level) {
     if (plan.bombard) commands.push({ type: 'bombard', owner: me, to: plan.target.id });
     send(plan.sources, plan.target, plan.half);
   }
+  if (level.supply) supply(state, me, mine, commands);
   if (!commands.length && level.regroup) regroup(state, me, mine, busy, send);
   return commands;
 }
@@ -95,7 +101,7 @@ export function decide(state, me, level) {
  */
 function turnAround(state, me, level, mine, commands) {
   const marches = new Map();
-  for (const g of state.groups) if (g.owner === me && !g.turned) marches.set(g.march, [...(marches.get(g.march) ?? []), g]);
+  for (const g of state.groups) if (g.owner === me && !g.turned && !g.supply) marches.set(g.march, [...(marches.get(g.march) ?? []), g]);
   if (!marches.size) return;
   const turned = new Set();
   const order = (march, to) => {
@@ -285,13 +291,27 @@ function exposed(state, me, source, target) {
   });
 }
 
+/** Keep supply lines running from quiet places in the back to the one closest to the rivals. */
+function supply(state, me, mine, commands) {
+  const enemies = state.regions.filter((r) => r.owner !== me && r.owner !== NEUTRAL);
+  if (mine.length < 3 || !enemies.length) return;
+  const danger = new Map(mine.map((r) => [r, Math.min(...enemies.map((e) => eta(state, r, e)))]));
+  const order = (from, to) => commands.push({ type: 'supply', owner: me, from: from.id, to: to.id });
+  const front = mine.reduce((a, b) => (danger.get(b) < danger.get(a) ? b : a));
+  for (const r of mine) {
+    const quiet = danger.get(r) > danger.get(front) + QUIET;
+    if (r.supply !== null && !quiet) return order(r, r); // the rivals came closer: stand its own ground
+    if (quiet && r.supply !== front.id && troopsIn(r) >= r.cap * 0.3) return order(r, front); // one order at a time
+  }
+}
+
 /** Nothing to attack: move a big garrison from the back towards the front line. */
 function regroup(state, me, mine, busy, send) {
   const enemies = state.regions.filter((r) => r.owner !== me && r.owner !== NEUTRAL);
   if (!enemies.length || mine.length < 2) return;
   const danger = (r) => Math.min(...enemies.map((e) => eta(state, r, e)));
   const front = mine.reduce((a, b) => (danger(b) < danger(a) ? b : a));
-  const back = mine.find((r) => r !== front && !busy.has(r.id) && freeTroops(state, r) >= r.cap * 0.5 && danger(r) > danger(front) + 1);
+  const back = mine.find((r) => r !== front && r.supply === null && !busy.has(r.id) && freeTroops(state, r) >= r.cap * 0.5 && danger(r) > danger(front) + 1);
   const coming = state.groups.filter((g) => g.owner === me && g.to === front.id).reduce((sum, g) => sum + g.count, 0);
   if (back && front.troops + coming < front.cap * 1.5) send([back], front);
 }

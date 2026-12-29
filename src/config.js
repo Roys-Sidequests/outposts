@@ -37,6 +37,11 @@ export const FORT = { armor: 1.5, cap: 1.5, neutral: 0.7 };
 // Whoever holds every place of an area grows this much faster there.
 export const AREA_GROWTH = 1.3;
 
+// A supply line sends new troops on every few seconds, and never touches the garrison that stays behind.
+export const SUPPLY_EVERY = 3; // seconds
+// With fog, you see numbers and marching rivals this far (map units) from the edge of your places and from your troops.
+export const SIGHT = 70;
+
 // How long a match should take. `unit` tells the computer players how big "a few troops" is here,
 // and `pace` lets them take more time to think when everything grows more slowly.
 export const MODES = {
@@ -56,7 +61,7 @@ export const BOOSTS = {
 
 // How each difficulty *thinks*. Nothing here changes the rules: no extra troops, growth or speed.
 export const AI_LEVELS = {
-  easy: { think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false, turn: 0, areas: false },
-  normal: { think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true, turn: 0.6, areas: true },
-  hard: { think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, turn: 1, areas: true, lookahead: { seconds: 18, candidates: 6 } },
+  easy: { think: [4.5, 7.5], sources: 1, actions: 1, defend: 0.25, foresight: false, patience: false, margin: 7, edge: 1.6, guard: 0.2, pickFrom: 4, regroup: false, turn: 0, areas: false, supply: false },
+  normal: { think: [2.8, 4.4], sources: 2, actions: 1, defend: 0.6, foresight: false, patience: false, margin: 3, edge: 2, guard: 1, pickFrom: 2, regroup: true, turn: 0.6, areas: true, supply: true },
+  hard: { think: [0.5, 0.9], sources: 5, actions: 2, defend: 1, foresight: true, patience: true, margin: 1, edge: 1.7, guard: 1, pickFrom: 1, regroup: true, turn: 1, areas: true, supply: true, lookahead: { seconds: 18, candidates: 6 } },
 };

@@ -32,6 +32,11 @@ const input = createInput(canvas, {
   isActive: () => screen === 'game' && match.status === 'playing',
   onSend: (from, to) => notice(applyCommand(match, { type: 'send', owner: HUMAN, from, to, half })),
   onTurn: (march, to) => notice(applyCommand(match, { type: 'redirect', owner: HUMAN, march, to, half })),
+  onSupply(from, to) {
+    const [done] = applyCommand(match, { type: 'supply', owner: HUMAN, from, to });
+    if (done) showTip(done.to === null ? 'Supply line ended' : 'Supply line: new troops keep going there', 2.5);
+  },
+  onHold(on) { if (!aiming) showTip(on ? 'Supply line: drag to another place of yours' : ''); },
   isAiming: () => aiming,
   onShot(to) {
     const events = to === null ? [] : applyCommand(match, { type: 'bombard', owner: HUMAN, to });
@@ -121,7 +126,7 @@ function offerResume() {
   if (!saved) return;
   const count = saved.match.players.length - 1;
   $('saved-info').textContent = saved.level ? `Level ${saved.level}, ${clockText(saved.match.time)}` :
-    `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${saved.match.difficulty}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
+    `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${saved.match.fog ? 'fog, ' : ''}${saved.match.difficulty}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
   $('continue').onclick = () => enter(saved.match, saved.half, saved.level);
 }
 
@@ -150,7 +155,7 @@ function finish() {
 }
 
 // Restart and Play again repeat the match on screen, whatever is picked on the start screen.
-const sameAgain = () => (level ? playLevel(level, match.players[HUMAN].boost) : play({ mapId: match.mapId, mode: match.mode, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty }));
+const sameAgain = () => (level ? playLevel(level, match.players[HUMAN].boost) : play({ mapId: match.mapId, mode: match.mode, fog: match.fog, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty }));
 $('next').onclick = () => playLevel(level + 1, match.players[HUMAN].boost);
 $('play').onclick = () => {
   const settings = readSettings();
@@ -195,9 +200,9 @@ function showChoice() {
     label.append(radio, face);
     return label;
   }));
-  const { mapId, opponents, difficulty, mode, stars: [three, two] } = LADDER[pickedLevel - 1];
+  const { mapId, opponents, difficulty, mode, fog, stars: [three, two] } = LADDER[pickedLevel - 1];
   $('level-title').textContent =
-    `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}`;
+    `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}${fog ? ', fog' : ''}`;
   $('level-info').textContent = `3 stars: win within ${clockText(three)}. 2 stars: ${clockText(two)}.`;
 }
 $('levels').onchange = (e) => { pickedLevel = Number(e.target.value); showChoice(); showRivals(); };
@@ -251,7 +256,7 @@ const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
 function readSettings() {
   const settings = {
     tab: chosen('tab').value,
-    mapId: chosen('map').value, mode: chosen('mode').value, boost: chosen('boost').value,
+    mapId: chosen('map').value, mode: chosen('mode').value, fog: chosen('fog').value === 'on', boost: chosen('boost').value,
     opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value,
   };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage is optional */ }
@@ -286,6 +291,7 @@ function restoreSettings() {
   pick('difficulty', saved.difficulty, 'easy');
   pick('tab', saved.tab, 'ladder');
   pick('mode', saved.mode, 'standard');
+  pick('fog', saved.fog ? 'on' : 'off', 'off');
   pick('boost', saved.boost, 'nolimit');
   explain();
 }

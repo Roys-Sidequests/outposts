@@ -34,6 +34,12 @@ function upgrade(match) {
     match.regions.forEach((r, i) => { r.fort = false; r.area = areaOf(match.mapId, places[i].short); });
     for (const group of match.groups) group.turned = false;
   }
+  if (match.version === 6) { // before fog and supply lines
+    match.version = 7;
+    match.fog = false;
+    for (const r of match.regions) Object.assign(r, { supply: null, keep: 0, supplyWait: 0 });
+    for (const group of match.groups) group.supply = false;
+  }
 }
 
 const number = Number.isFinite;
@@ -42,7 +48,7 @@ const atLeast = (min, ...values) => values.every((v) => number(v) && v >= min);
 function playable(m) {
   if (m.version !== STATE_VERSION || m.status !== 'playing') return false;
   if (!atLeast(0, m.time) || !atLeast(1, m.width, m.height, m.nextGroupId, m.nextMarchId) || !Number.isInteger(m.seed)) return false;
-  if (!Object.hasOwn(AI_LEVELS, m.difficulty) || !Object.hasOwn(MODES, m.mode)) return false;
+  if (!Object.hasOwn(AI_LEVELS, m.difficulty) || !Object.hasOwn(MODES, m.mode) || typeof m.fog !== 'boolean') return false;
   const { players, regions, groups } = m;
   if (players.length < 2 || players.length > 4) return false;
   if (!players.every((p, i) => number(p.nextThink) && Object.hasOwn(BOOSTS, p.boost) &&
@@ -53,9 +59,9 @@ function playable(m) {
     regions.length === mapById(m.mapId)?.regions.length &&
     regions.every((r, i) => r.id === i && number(r.x) && number(r.y) && atLeast(1, r.r) && atLeast(0, r.troops) && atLeast(0.01, r.rate) && atLeast(1, r.cap) &&
       Object.hasOwn(SIZES, r.size) && Object.hasOwn(KINDS, r.kind) &&
-      typeof r.fort === 'boolean' && Object.hasOwn(AREAS[m.mapId], r.area) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
+      typeof r.fort === 'boolean' && (r.supply === null || isRegion(r.supply)) && atLeast(0, r.keep) && number(r.supplyWait) && Object.hasOwn(AREAS[m.mapId], r.area) && (r.owner === NEUTRAL || isPlayer(r.owner))) &&
     groups.every((g) => isPlayer(g.owner) && isRegion(g.from) && isRegion(g.to) && Number.isInteger(g.count) &&
-      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean' && typeof g.turned === 'boolean') &&
+      g.count > 0 && number(g.x) && number(g.y) && number(g.dx) && number(g.dy) && atLeast(0, g.left, g.wait) && Number.isInteger(g.march) && typeof g.all === 'boolean' && typeof g.turned === 'boolean' && typeof g.supply === 'boolean') &&
     isAlive(m, HUMAN) &&
     players.some((_, i) => i !== HUMAN && isAlive(m, i))
   );

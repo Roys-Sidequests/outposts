@@ -8,7 +8,7 @@ import { MAPS } from '../src/maps.js';
 import { advance, newMatch } from '../src/match.js';
 
 const [part = 0, parts = 1, tries = 12] = process.argv.slice(2).map(Number);
-AI_LEVELS.standin = { ...AI_LEVELS.normal, think: [1.3, 2.3], defend: 0.8, margin: 2, pickFrom: 1, turn: 0.8 };
+AI_LEVELS.standin = { ...AI_LEVELS.normal, think: [1.3, 2.3], defend: 0.8, margin: 2, pickFrom: 1, turn: 0.8, supply: true };
 
 // Without src/ladder.js levels to check, try a wide range of them.
 const candidates = process.argv[5] === 'check' ? LADDER : [];

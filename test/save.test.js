@@ -38,8 +38,14 @@ test('a match saved by the last few versions can still be resumed', () => {
   while (!match.groups.length) advance(match, 1 / 60);
   match.players.forEach((p) => { p.boost = 'nolimit'; p.shots = 0; });
   match.regions.forEach((r) => { r.fort = false; });
-  match.groups.forEach((g) => { g.turned = false; });
+  match.groups.forEach((g) => { g.turned = false; g.supply = false; });
+  match.regions.forEach((r) => Object.assign(r, { supply: null, keep: 0, supplyWait: 0 }));
   const old = structuredClone(match);
+  old.version = 6;
+  delete old.fog;
+  old.regions.forEach((r) => { delete r.supply; delete r.keep; delete r.supplyWait; });
+  old.groups.forEach((g) => { delete g.supply; });
+  assert.deepEqual(unpack(pack(old, false)).match, match);
   old.version = 5;
   old.regions.forEach((r) => { delete r.fort; delete r.area; });
   old.groups.forEach((g) => { delete g.turned; });
@@ -47,6 +53,15 @@ test('a match saved by the last few versions can still be resumed', () => {
   old.version = 4;
   old.players.forEach((p) => { delete p.shots; });
   assert.deepEqual(unpack(pack(old, false)).match, match);
+});
+
+test('fog and supply lines survive closing the app, and the match plays on the same', () => {
+  const match = newMatch({ opponents: 2, difficulty: 'normal', fog: true, seed: 8 });
+  while (!match.regions.some((r) => r.supply !== null) && match.time < 300) advance(match, 1 / 30);
+  assert.ok(match.regions.some((r) => r.supply !== null), 'a rival set up a line');
+  const { match: resumed } = unpack(pack(match, false));
+  for (let i = 0; i < 600; i++) { advance(match, 1 / 60); advance(resumed, 1 / 60); }
+  assert.deepEqual(resumed, match);
 });
 
 test('a finished match is not offered again', () => {
@@ -82,6 +97,9 @@ test('damaged or outdated saves are refused instead of crashing', () => {
   spoil((m) => { m.players[1].shots = -1; });
   spoil((m) => { m.regions[2].fort = 1; });
   spoil((m) => { m.regions[2].area = 7; });
+  spoil((m) => { m.regions[2].supply = 99; });
+  spoil((m) => { m.regions[2].keep = null; });
+  spoil((m) => { m.fog = 'yes'; });
   spoil((m) => { m.regions.pop(); m.groups[0].to = m.regions.length; });
   spoil((m) => { m.groups[0].count = 0; });
   spoil((m) => { m.players[1].level = 'toString'; });

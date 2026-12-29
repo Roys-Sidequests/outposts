@@ -13,10 +13,10 @@ export function drawBoosts(count, seed = (Math.random() * 2 ** 31) | 0) {
   return Array.from({ length: count }, () => left.splice(Math.floor(random(rng) * left.length), 1)[0]);
 }
 
-export function newMatch({ mapId = MAPS[0].id, mode = 'standard', boost = 'none', opponents, difficulty, seed = (Math.random() * 2 ** 31) | 0, rivalBoosts = drawBoosts(opponents, seed) }) {
+export function newMatch({ mapId = MAPS[0].id, mode = 'standard', boost = 'none', fog = false, opponents, difficulty, seed = (Math.random() * 2 ** 31) | 0, rivalBoosts = drawBoosts(opponents, seed) }) {
   const map = fairestSetup(candidateSetups({ seed, opponents, mapId, mode }), opponents, mode);
   const levels = [null, ...Array(opponents).fill(difficulty)];
-  const match = createMatch({ map, levels, boosts: [boost, ...rivalBoosts], mode, difficulty, seed });
+  const match = createMatch({ map, levels, boosts: [boost, ...rivalBoosts], mode, fog, difficulty, seed });
   // A short, uneven head start so the computers do not all move in the first instant.
   match.players.forEach((p, i) => { p.nextThink = 1 + i * 0.4; });
   return match;

@@ -4,13 +4,15 @@
 // Where later features plug in:
 //   boosts     -> an entry in BOOSTS; its effects are read in grown, speedOf, strike and bombard
 //   forts      -> region.fort; its armor is read in armorOf, its higher limit is set in map.js
+//   supply     -> region.supply is the place it feeds; runSupplies in step does the work
+//   fog        -> hides nothing here; fog.js says who can see what
 //   areas      -> region.area; its bonus is read in grown
 //   sounds     -> listen to the events returned by step(), like the renderer does
-import { AREA_GROWTH, BOOSTS, DOT_GAP, FORT, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS } from './config.js';
+import { AREA_GROWTH, BOOSTS, DOT_GAP, FORT, GROUP_SPEED, GROWTH, HUMAN, MARCH_TIME, MEET_DISTANCE, NEUTRAL, ROW_DOTS, ROWS, SUPPLY_EVERY } from './config.js';
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
-export function createMatch({ map, levels, boosts = [], mode = 'standard', difficulty, seed }) {
+export function createMatch({ map, levels, boosts = [], mode = 'standard', fog = false, difficulty, seed }) {
   return {
     version: STATE_VERSION,
     seed,
@@ -18,10 +20,11 @@ export function createMatch({ map, levels, boosts = [], mode = 'standard', diffi
     status: 'playing', // 'playing' | 'won' | 'lost'
     difficulty,
     mode,
+    fog,
     mapId: map.id,
     width: map.width,
     height: map.height,
-    regions: map.regions,
+    regions: map.regions.map((r) => ({ ...r, supply: null, keep: 0, supplyWait: 0 })),
     groups: [],
     nextGroupId: 1,
     nextMarchId: 1,
@@ -129,6 +132,8 @@ export function applyCommand(state, command) {
       return send(state, command);
     case 'bombard':
       return bombard(state, command);
+    case 'supply':
+      return setSupply(state, command);
     case 'redirect':
       return redirect(state, command);
     default:
@@ -164,7 +169,7 @@ function send(state, { owner, from, to, half }) {
     const rows = rowsOf(count, state.rows);
     rows.forEach((row, i) => {
       const group = {
-        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, turned: false, wait: i && (i * MARCH_TIME) / (rows.length - 1),
+        id: state.nextGroupId++, march, owner, from: id, to, count: row, all: !half, turned: false, supply: false, wait: i && (i * MARCH_TIME) / (rows.length - 1),
         x: source.x + dx * doorstep(source), y: source.y + dy * doorstep(source),
         dx, dy, left: pathLength(source, target),
       };
@@ -174,6 +179,46 @@ function send(state, { owner, from, to, half }) {
     events.push({ type: 'sent', owner, from: id, to, count });
   }
   return events;
+}
+
+/**
+ * A supply line from one own place to another; pointing it at the place itself ends it.
+ * What is there now stays as the garrison, up to the point where growth would slow down.
+ */
+function setSupply(state, { owner, from, to }) {
+  const source = state.regions[from];
+  const target = state.regions[to];
+  if (!source || !target || source.owner !== owner || target.owner !== owner) return [];
+  const next = from === to ? null : to;
+  if (source.supply === next) return [];
+  if (target.supply === from) target.supply = null; // two lines feeding each other would go nowhere
+  Object.assign(source, { supply: next, keep: Math.min(troopsIn(source), Math.floor(source.cap * GROWTH.bend)), supplyWait: SUPPLY_EVERY });
+  return [{ type: 'supply', owner, from, to: next }];
+}
+
+/** Every few seconds, whoever has joined beyond the garrison walks down the line as a single row. */
+function runSupplies(state, dt) {
+  for (const source of state.regions) {
+    if (source.supply === null) continue;
+    const target = state.regions[source.supply];
+    if (target.owner !== source.owner) { // the line ends when either end is lost
+      source.supply = null;
+      continue;
+    }
+    source.supplyWait -= dt;
+    if (source.supplyWait > 0) continue;
+    source.supplyWait += SUPPLY_EVERY;
+    const count = freeTroops(state, source) - source.keep;
+    if (count < 1) continue;
+    const row = {
+      id: state.nextGroupId++, march: state.nextMarchId++, owner: source.owner, from: source.id, to: target.id,
+      count, all: false, turned: false, supply: true, wait: 0, x: source.x, y: source.y, dx: 1, dy: 0, left: 0,
+    };
+    // Set off like any other row that is about to leave.
+    Object.assign(row, headingTo(state, { ...row, wait: 1 }, target));
+    source.troops -= count;
+    state.groups.push(row);
+  }
 }
 
 /** The rows of a march that a new order would turn around: all of them, or the back half. Front row first. */
@@ -247,6 +292,7 @@ export function step(state, dt) {
   state.time += dt;
 
   for (const region of state.regions) region.troops = grown(state, region, region.troops, dt);
+  runSupplies(state, dt);
   for (const group of state.groups) {
     // A row that is still waiting its turn stays put; it uses what is left of this step to walk.
     const walking = Math.max(0, dt - group.wait);
@@ -329,6 +375,7 @@ function resolveArrival(state, group, events) {
     const previous = region.owner;
     Object.assign(region, strike(state, region, region.owner, region.troops, group.owner, group.count));
     if (region.owner === group.owner) {
+      region.supply = null;
       // Rows that had not left yet fell with the region.
       for (const g of state.groups) if (g.from === region.id && g.wait > 0) g.count = 0;
       events.push({ type: 'captured', region: region.id, owner: group.owner, previous });

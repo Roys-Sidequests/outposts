@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { decide } from '../src/ai.js';
 import { AREAS } from '../src/areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, MODES, NEUTRAL } from '../src/config.js';
+import { sightOf, viewOf } from '../src/fog.js';
 import { MAPS } from '../src/maps.js';
 import { advance, drawBoosts, newMatch } from '../src/match.js';
 import { inside, regionAt } from '../src/shapes.js';
@@ -47,6 +48,10 @@ for (const difficulty of Object.keys(AI_LEVELS)) {
               assert.ok(c.owner === me && ![me, NEUTRAL].includes(match.regions[c.to].owner) && match.players[me].shots > 0);
               continue;
             }
+            if (c.type === 'supply') {
+              assert.ok(c.owner === me && [c.from, c.to].every((id) => match.regions[id].owner === me));
+              continue;
+            }
             if (c.type === 'redirect') {
               assert.ok(c.owner === me && match.regions[c.to] && match.groups.some((g) => g.march === c.march && g.owner === me));
               continue;
@@ -80,4 +85,34 @@ test('every place belongs to exactly one area of its map', () => {
     const listed = AREAS[map.id].flatMap((a) => a.places).sort();
     assert.deepEqual(listed, map.regions.map((r) => r.short).sort(), map.name);
   }
+});
+
+test('in fog, rivals decide without knowing anything they cannot see', () => {
+  for (const difficulty of ['normal', 'hard']) {
+    const match = newMatch({ opponents: 2, difficulty, fog: true, seed: 21 });
+    for (let round = 0; round < 6; round++) {
+      for (let i = 0; i < 12 * 30; i++) advance(match, 1 / 30);
+      if (match.status !== 'playing') break;
+      const sight = sightOf(match, 1);
+      const other = structuredClone(match);
+      // Change everything that is hidden from rival 1: its choices must stay the same.
+      other.regions.forEach((r) => { if (!sight.place(r)) { r.troops = r.troops * 3 + 40; r.supply = null; } });
+      other.groups = other.groups.filter(sight.group);
+      assert.deepEqual(decide(viewOf(other, 1), 1, AI_LEVELS[difficulty]), decide(viewOf(match, 1), 1, AI_LEVELS[difficulty]));
+      assert.ok(match.regions.every((r) => r.owner !== 1 || sight.place(r)));
+    }
+  }
+});
+
+test('fog lifts around your places and your troops on the road, and is gone without the setting', () => {
+  const match = newMatch({ opponents: 1, difficulty: 'easy', fog: true, seed: 4 });
+  const seen = () => match.regions.filter(sightOf(match, HUMAN).place).length;
+  const atStart = seen();
+  assert.ok(atStart > 1 && atStart < match.regions.length / 2);
+  const mine = match.regions.find((r) => r.owner === HUMAN);
+  const far = match.regions.filter((r) => !sightOf(match, HUMAN).place(r))[0];
+  match.groups.push({ owner: HUMAN, wait: 0, x: far.x, y: far.y });
+  assert.ok(sightOf(match, HUMAN).place(far) && mine);
+  match.fog = false;
+  assert.equal(seen(), match.regions.length);
 });
