@@ -13,7 +13,7 @@ test('every map can be played: right starts, sensible troops, all outlines in pl
     assert.ok(map.regions.length >= 12 && map.regions.length <= 20, map.name);
     for (const r of map.regions) {
       assert.ok(inside(r.rings, r), `${r.name}: its number sits inside its borders`);
-      assert.ok(r.rings.flat().every((v) => v >= 0 && v <= map.height), r.name);
+      assert.ok(r.rings.flat().every((v, i) => v >= 0 && v <= (i % 2 ? map.height : map.width)), r.name);
     }
     for (let seed = 0; seed < 12; seed++) {
       const opponents = 1 + (seed % 3);

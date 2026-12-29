@@ -15,6 +15,21 @@ export const AREAS = {
     { name: 'the Center', places: ['PE', 'BO', 'BR'] },
     { name: 'the South', places: ['CL', 'AR', 'UY', 'PY'] },
   ],
+  west: [
+    { name: 'the Coast', places: ['WA', 'OR', 'CA'] },
+    { name: 'the Rockies', places: ['ID', 'MT', 'WY'] },
+    { name: 'the Desert', places: ['NV', 'UT', 'CO', 'AZ', 'NM', 'TX'] },
+  ],
+  europe: [
+    { name: 'the North', places: ['NO', 'SE', 'FI', 'DK'] },
+    { name: 'the West', places: ['IE', 'UK', 'FR', 'BE', 'NL', 'ES', 'PT'] },
+    { name: 'the Middle', places: ['DE', 'PL', 'CZ', 'AT', 'CH', 'IT'] },
+  ],
+  africa: [
+    { name: 'the North', places: ['CM', 'CF', 'SS', 'ET', 'UG', 'KE'] },
+    { name: 'the Center', places: ['GA', 'CG', 'CD', 'AO', 'TZ'] },
+    { name: 'the South', places: ['ZM', 'MZ', 'ZW', 'NA', 'BW', 'ZA'] },
+  ],
 };
 
 export const areaOf = (mapId, short) => AREAS[mapId].findIndex((a) => a.places.includes(short));

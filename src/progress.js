@@ -1,5 +1,5 @@
 // Stars earned on the ladder, remembered on the phone. Levels are counted from 1.
-import { LADDER } from './ladder.js';
+import { LADDER, SETS } from './ladder.js';
 
 const KEY = 'outposts.ladder';
 
@@ -15,11 +15,18 @@ export function readStars(text) {
   return LADDER.map((_, i) => ([1, 2, 3].includes(saved?.[i]) ? saved[i] : 0));
 }
 
-/** The first level is open, and every one whose predecessor was won. */
-export const isOpen = (stars, level) => level === 1 || stars[level - 2] > 0;
+/** The first level of a set is open, and every one whose predecessor was won. */
+export const isOpen = (stars, level) => SETS.some(([first]) => level === first) || stars[level - 2] > 0;
 
-/** The level to play next: the first open one not won yet, or the last one when all are won. */
-export const nextLevel = (stars) => (stars.includes(0) ? stars.indexOf(0) + 1 : stars.length);
+/** Which set a level belongs to. */
+export const setOf = (level) => SETS.findIndex(([first, last]) => level >= first && level <= last);
+
+/** The level to play next in a set: the first one not won yet, or the last one when all are won. */
+export function nextLevel(stars, set = 0) {
+  const [first, last] = SETS[set];
+  for (let level = first; level < last; level++) if (!stars[level - 1]) return level;
+  return last;
+}
 
 let kept = null; // also counts when nothing can be stored
 export function loadStars() {

@@ -2,11 +2,11 @@
 import { AREAS } from './areas.js';
 import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { createInput } from './input.js';
-import { LADDER } from './ladder.js';
+import { LADDER, SETS } from './ladder.js';
 import { mapById } from './map.js';
 import { MAPS } from './maps.js';
 import { advance, drawBoosts, newMatch } from './match.js';
-import { isOpen, loadStars, nextLevel, recordWin } from './progress.js';
+import { isOpen, loadStars, nextLevel, recordWin, setOf } from './progress.js';
 import { createRenderer, NEUTRAL_COLOR, PLAYER_COLORS } from './render.js';
 import { applyCommand } from './rules.js';
 import { clearMatch, loadMatch, saveMatch } from './save.js';
@@ -136,7 +136,7 @@ function finish() {
   const won = match.status === 'won';
   let summary = `Match time ${clockText(match.time)}`;
   $('stars').hidden = !(level && won);
-  $('next').hidden = !(level && won && level < LADDER.length);
+  $('next').hidden = !(level && won && setOf(level + 1) === setOf(level));
   $('again').classList.toggle('primary', $('next').hidden);
   $('again').textContent = level ? 'Try again' : 'Play again';
   if (level && won) {
@@ -145,8 +145,8 @@ function finish() {
     $('stars').innerHTML = `${'★'.repeat(stars)}<b>${'★'.repeat(3 - stars)}</b>`;
     $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
     if (stars < 3) summary += `. Win within ${clockText(stars === 2 ? three : two)} for ${stars + 1} stars.`;
-    else if (level === LADDER.length) summary += '. You beat the last level!';
-    pickedLevel = nextLevel(loadStars());
+    else if (setOf(level + 1) !== setOf(level)) summary += '. You beat the last level!';
+    pickedLevel = nextLevel(loadStars(), setOf(level));
   }
   if (level) $('result').textContent = `Level ${level} ${won ? 'won' : 'lost'}`;
   $('summary').textContent = summary;
@@ -187,8 +187,17 @@ function showChoice() {
   $('play').textContent = ladder ? `Play level ${pickedLevel}` : hasSaved ? 'New match' : 'Play';
   if (!ladder) return;
   const stars = loadStars();
-  $('levels').replaceChildren(...LADDER.map((_, i) => {
-    const number = i + 1;
+  const set = setOf(pickedLevel);
+  const [first, last] = SETS[set];
+  const other = SETS[1 - set];
+  const turn = Object.assign(document.createElement('button'), {
+    type: 'button', textContent: set ? `‹ ${other.join('–')}` : `${other.join('–')} ›`,
+    onclick() { pickedLevel = nextLevel(loadStars(), 1 - set); showChoice(); showRivals(); },
+  });
+  turn.setAttribute('aria-label', `Show levels ${other.join(' to ')}`);
+  $('levels').replaceChildren(...LADDER.slice(first - 1, last).map((_, k) => {
+    const number = first + k;
+    const i = number - 1;
     const label = document.createElement('label');
     const radio = Object.assign(document.createElement('input'), {
       type: 'radio', name: 'level', value: number, checked: number === pickedLevel, disabled: !isOpen(stars, number),
@@ -199,7 +208,7 @@ function showChoice() {
     face.append(String(number), row);
     label.append(radio, face);
     return label;
-  }));
+  }), turn);
   const { mapId, opponents, difficulty, mode, fog, stars: [three, two] } = LADDER[pickedLevel - 1];
   $('level-title').textContent =
     `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}${fog ? ', fog' : ''}`;
@@ -256,6 +265,7 @@ const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
 function readSettings() {
   const settings = {
     tab: chosen('tab').value,
+    set: setOf(pickedLevel),
     mapId: chosen('map').value, mode: chosen('mode').value, fog: chosen('fog').value === 'on', boost: chosen('boost').value,
     opponents: Number(chosen('opponents').value), difficulty: chosen('difficulty').value,
   };
@@ -290,6 +300,7 @@ function restoreSettings() {
   pick('opponents', saved.opponents, '1');
   pick('difficulty', saved.difficulty, 'easy');
   pick('tab', saved.tab, 'ladder');
+  pickedLevel = nextLevel(loadStars(), saved.set === 1 ? 1 : 0);
   pick('mode', saved.mode, 'standard');
   pick('fog', saved.fog ? 'on' : 'off', 'off');
   pick('boost', saved.boost, 'nolimit');

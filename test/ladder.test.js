@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AI_LEVELS, MODES } from '../src/config.js';
-import { LADDER } from '../src/ladder.js';
+import { LADDER, SETS } from '../src/ladder.js';
 import { mapById } from '../src/map.js';
 import { newMatch } from '../src/match.js';
 import { isOpen, nextLevel, readStars, starsFor } from '../src/progress.js';
@@ -31,6 +31,10 @@ test('winning a level opens the next one; damaged progress never opens too much 
   assert.deepEqual([fresh.length, nextLevel(fresh), isOpen(fresh, 1), isOpen(fresh, 2)], [LADDER.length, 1, true, false]);
   const some = readStars('[3,1]');
   assert.deepEqual([nextLevel(some), isOpen(some, 3), isOpen(some, 4)], [3, true, false]);
-  assert.equal(nextLevel(LADDER.map(() => 1)), LADDER.length);
+  assert.deepEqual([0, 1].map((set) => nextLevel(LADDER.map(() => 1), set)), [25, 43]);
+  assert.deepEqual([SETS[0][0], SETS[1][0], SETS[1][1]], [1, SETS[0][1] + 1, LADDER.length]);
+  assert.deepEqual([nextLevel(fresh, 1), isOpen(fresh, 26), isOpen(fresh, 27)], [26, true, false], 'the second set starts open');
+  const before = readStars(JSON.stringify(Array(25).fill(2))); // stars from when there were 25 levels
+  assert.deepEqual([before.length, before[24], before[25]], [LADDER.length, 2, 0]);
   for (const text of ['', 'x', '7', '{}', 'null', '[9,"3",null]']) assert.deepEqual(readStars(text), fresh, text);
 });

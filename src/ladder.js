@@ -28,4 +28,27 @@ export const LADDER = [
   { mapId: 'samerica', opponents: 1, difficulty: 'hard', mode: 'extended', fog: true, seed: 557, stars: [265, 370] },
   { mapId: 'samerica', opponents: 2, difficulty: 'hard', mode: 'standard', fog: true, seed: 607, stars: [150, 205] },
   { mapId: 'east', opponents: 3, difficulty: 'hard', mode: 'extended', fog: true, seed: 663, stars: [370, 520] },
+  // The second set, on the newer maps. It starts easy again.
+  { mapId: 'west', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 2001, stars: [115, 165] },
+  { mapId: 'europe', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 1011, stars: [115, 160] },
+  { mapId: 'africa', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 1021, stars: [115, 160] },
+  { mapId: 'africa', opponents: 2, difficulty: 'easy', mode: 'standard', seed: 1042, stars: [120, 170] },
+  { mapId: 'europe', opponents: 2, difficulty: 'easy', mode: 'standard', seed: 1053, stars: [160, 225] },
+  { mapId: 'west', opponents: 1, difficulty: 'normal', mode: 'standard', seed: 2031, stars: [110, 150] },
+  { mapId: 'europe', opponents: 1, difficulty: 'normal', mode: 'extended', seed: 1083, stars: [305, 425] },
+  { mapId: 'africa', opponents: 1, difficulty: 'normal', mode: 'standard', seed: 1071, stars: [150, 210] },
+  { mapId: 'europe', opponents: 2, difficulty: 'normal', mode: 'standard', seed: 1112, stars: [150, 205] },
+  { mapId: 'africa', opponents: 2, difficulty: 'normal', mode: 'standard', seed: 1102, stars: [200, 280] },
+  { mapId: 'west', opponents: 1, difficulty: 'hard', mode: 'standard', seed: 2023, stars: [110, 155] },
+  { mapId: 'west', opponents: 3, difficulty: 'hard', mode: 'standard', seed: 2041, stars: [185, 260] },
+  { mapId: 'africa', opponents: 1, difficulty: 'hard', mode: 'extended', seed: 1131, stars: [250, 350] },
+  { mapId: 'west', opponents: 2, difficulty: 'normal', mode: 'extended', seed: 2014, stars: [380, 530] },
+  { mapId: 'africa', opponents: 2, difficulty: 'hard', mode: 'standard', fog: true, seed: 1151, stars: [190, 270] },
+  { mapId: 'west', opponents: 3, difficulty: 'hard', mode: 'standard', seed: 2045, stars: [205, 285] },
+  { mapId: 'europe', opponents: 3, difficulty: 'normal', mode: 'standard', seed: 1143, stars: [305, 430] },
+  { mapId: 'europe', opponents: 3, difficulty: 'hard', mode: 'extended', fog: true, seed: 1171, stars: [375, 525] },
 ];
+
+// First and last level of each set. The first level of a set is always open.
+// Add new levels at the very end, so everybody keeps their stars.
+export const SETS = [[1, 25], [26, 43]];

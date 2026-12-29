@@ -24,6 +24,12 @@ const MAPS = [
     places: list('Minnesota=MN,Wisconsin=WI,Michigan=MI,Iowa=IA,Illinois=IL,Indiana=IN,Ohio=OH,Missouri=MO,Kentucky=KY,Tennessee=TN,Arkansas=AR,Louisiana=LA,Mississippi=MS,Alabama=AL') },
   { id: 'samerica', name: 'S. America', source: WORLD, key: 'countries', even: 0.68, detail: 0.06,
     places: list('Venezuela=VE,Colombia=CO,Ecuador=EC,Peru=PE,Bolivia=BO,Chile=CL,Argentina=AR,Uruguay=UY,Paraguay=PY,Brazil=BR,Guyana=GY,Suriname=SR') },
+  { id: 'west', name: 'Wild West', source: US, key: 'states', even: 0.55, detail: 0.0012,
+    places: list('Washington=WA,Oregon=OR,California=CA,Nevada=NV,Idaho=ID,Montana=MT,Wyoming=WY,Utah=UT,Colorado=CO,Arizona=AZ,New Mexico=NM,Texas=TX') },
+  { id: 'europe', name: 'Europe', source: WORLD, key: 'countries', even: 0.6, detail: 0.02, box: [-12, 35, 32, 72],
+    places: list('Ireland=IE,United Kingdom=UK,Portugal=PT,Spain=ES,France=FR,Belgium=BE,Netherlands=NL,Germany=DE,Denmark=DK,Norway=NO,Sweden=SE,Finland=FI,Poland=PL,Czechia=CZ,Austria=AT,Switzerland=CH,Italy=IT') },
+  { id: 'africa', name: 'Africa', source: WORLD, key: 'countries', even: 0.6, detail: 0.04, merge: { 'South Africa': ['Lesotho', 'eSwatini'] },
+    places: list('Cameroon=CM,Central African Rep.=CF,S. Sudan=SS,Ethiopia=ET,Gabon=GA,Congo=CG,Dem. Rep. Congo=CD,Uganda=UG,Kenya=KE,Tanzania=TZ,Angola=AO,Zambia=ZM,Mozambique=MZ,Zimbabwe=ZW,Namibia=NA,Botswana=BW,South Africa=ZA') },
 ];
 const WIDTH = 400;
 const MARGIN = 7;
@@ -44,7 +50,7 @@ function centroid(ring) {
   return [cx / (6 * area), cy / (6 * area)];
 }
 
-function build({ id, name, source, key, places, even, detail, tilt = 0, merge = {} }) {
+function build({ id, name, source, key, places, even, detail, tilt = 0, merge = {}, box }) {
   let topo = load(source);
   const all = topo.objects[key].geometries;
   const wanted = Object.keys(places).map((place) => {
@@ -64,7 +70,9 @@ function build({ id, name, source, key, places, even, detail, tilt = 0, merge = 
   };
   let shapes = feature(topo, topo.objects.map).features.map((f) => {
     const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-    const rings = polygons.map((p) => p[0].slice(0, -1).map(point)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)));
+    // Far-off islands and overseas parts would shrink the whole map.
+    const inside = polygons.filter((p) => !box || p[0].every(([lon, lat]) => lon > box[0] && lat > box[1] && lon < box[2] && lat < box[3]));
+    const rings = inside.map((p) => p[0].slice(0, -1).map(point)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)));
     return { name: f.properties.name, short: places[f.properties.name], rings };
   });
   // Drop specks of island, keep the ones that make a place recognisable.
