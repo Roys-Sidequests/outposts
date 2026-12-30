@@ -31,12 +31,12 @@ body { position: fixed; inset: 0; }
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: max(10px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top) + 8px) 0 max(12px, env(safe-area-inset-bottom));
 }
 .top { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 18px; }
-.power { flex: 1; display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
-.power i { flex: 0 1 0; transition: flex-grow .3s; }
-.clock { min-width: 2.6em; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.power { flex: 1; display: flex; height: 12px; border-radius: 4px; overflow: hidden; }
+.power i { flex: none; }
+.clock { min-width: 2.6em; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 #board { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
 .bottom { display: flex; gap: 12px; padding: 8px 18px 0; }
 
@@ -127,7 +127,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .stars { font-size: 44px; line-height: 1; letter-spacing: 6px; color: var(--star); }
 .stars b { color: var(--line); font-weight: inherit; }
 .help { margin: 0; padding-left: 18px; color: var(--quiet); font-size: 15px; line-height: 1.35; display: grid; gap: 4px; }
-.tip.news { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 34px); }
+.tip.news { bottom: auto; top: calc(max(10px, env(safe-area-inset-top) + 8px) + 34px); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }
@@ -175,7 +175,6 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
   .levels span { height: 39px; }
   #start button { min-height: 48px; }
 }
-@media (prefers-reduced-motion: reduce) { .power i { transition: none; } }
 @media (max-height: 640px) {
   #paused { gap: 8px; }
   #paused button { min-height: 44px; }

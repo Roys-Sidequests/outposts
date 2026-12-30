@@ -1,5 +1,6 @@
 // Fog of war: who can see what. Owners are always known; troop numbers and marching rivals only nearby.
 // Nobody is exempt: computer players decide on viewOf(), which has the hidden numbers taken out.
+import { troopsIn } from './rules.js';
 import { FORT, MODES, NEUTRAL, SIGHT, SIZES } from './config.js';
 
 /** What `owner` can see: a test for places and one for groups. */
@@ -30,4 +31,13 @@ export function viewOf(state, owner) {
     regions: state.regions.map((r) => (sight.place(r) ? { ...r } : { ...r, troops: guess(state, r), supply: null })),
     groups: state.groups.filter(sight.group).map((g) => ({ ...g })),
   };
+}
+
+/** All troops per owner as `viewer` knows them, at home and on the march; neutral ones last. */
+export function troopTotals(state, viewer) {
+  const known = state.fog && state.status === 'playing' ? viewOf(state, viewer) : state; // the fog lifts at the end
+  const totals = Array(state.players.length + 1).fill(0);
+  for (const r of known.regions) totals[r.owner === NEUTRAL ? state.players.length : r.owner] += troopsIn(r);
+  for (const g of known.groups) if (g.wait === 0) totals[g.owner] += g.count; // the others still count at home
+  return totals;
 }

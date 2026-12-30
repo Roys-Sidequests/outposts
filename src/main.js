@@ -3,6 +3,7 @@ import { AREAS } from './areas.js';
 import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
 import { dailyOf, dayOf } from './daily.js';
 import { dailyRecord, loadHistory, remember, tally } from './history.js';
+import { troopTotals } from './fog.js';
 import { createInput } from './input.js';
 import { LADDER, SETS } from './ladder.js';
 import { mapById } from './map.js';
@@ -400,25 +401,32 @@ function restoreSettings() {
 // ---------- top bar ----------
 const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function buildPowerBar() {
-  $('power').replaceChildren(...[...match.players.keys(), NEUTRAL].map((owner) => {
+  $('power').replaceChildren(...[...PLAYER_COLORS.slice(0, match.players.length), NEUTRAL_COLOR].map((color) => {
     const part = document.createElement('i');
-    part.dataset.owner = owner;
-    part.style.background = owner === NEUTRAL ? NEUTRAL_COLOR : PLAYER_COLORS[owner];
+    part.style.background = color;
     return part;
   }));
 }
+/** The bar shows everybody's share of all troops. Its edges sit on whole screen pixels, to stay sharp. */
 function updateHud() {
-  $('clock').textContent = clockText(match.time);
-  for (const part of $('power').children) {
-    const owner = Number(part.dataset.owner);
-    const held = match.regions.filter((r) => r.owner === owner).length;
-    part.style.flexGrow = held;
-    part.style.display = held ? '' : 'none';
-  }
+  const clock = clockText(match.time);
+  if ($('clock').textContent !== clock) $('clock').textContent = clock;
+  const totals = troopTotals(match, HUMAN);
+  const all = totals.reduce((a, b) => a + b, 0) || 1;
+  const dpr = window.devicePixelRatio || 1;
+  const width = $('power').clientWidth;
+  let sum = 0;
+  let left = 0;
+  [...$('power').children].forEach((part, i) => {
+    sum += totals[i];
+    const right = Math.round((sum / all) * width * dpr) / dpr;
+    const size = `${right - left}px`;
+    if (part.style.width !== size) part.style.width = size;
+    left = right;
+  });
 }
 
 // ---------- loop ----------
-let hudTime = -1;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - lastFrame) / 1000); // after a hiccup, slow down instead of jumping
@@ -433,10 +441,7 @@ function frame(now) {
     }
     if (match.status !== 'playing') finish();
     else if (match.time - savedAt >= SAVE_EVERY) save();
-    if (Math.floor(match.time * 4) !== hudTime || match.status !== 'playing') {
-      hudTime = Math.floor(match.time * 4);
-      updateHud();
-    }
+    updateHud();
   }
   renderer.draw(match, input.current(), half, screen === 'paused' ? 0 : dt);
 }
