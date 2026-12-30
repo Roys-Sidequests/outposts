@@ -41,6 +41,7 @@
     <section id="start" class="screen" aria-label="Start">
       <div class="title">
         <h1>Outposts</h1>
+        <button id="open-stats" class="corner" type="button" aria-label="Stats"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
         <button class="music corner" data-sound="music" type="button" aria-label="Music"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/><path class="off" d="M4 3l16 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       </div>
       <p class="lead" id="howto">Drag from a blue place to any other to send troops. Drag across several to send them together.</p>
@@ -49,12 +50,18 @@
       </div>
       <div class="tabs" role="radiogroup" aria-label="What to play">
         <label><input type="radio" name="tab" value="ladder"><span>Ladder</span></label>
-        <label><input type="radio" name="tab" value="custom"><span>Your own match</span></label>
+        <label><input type="radio" name="tab" value="custom"><span>Own match</span></label>
+        <label><input type="radio" name="tab" value="daily"><span>Daily</span></label>
       </div>
       <div id="ladder">
         <div id="levels" class="levels" role="radiogroup" aria-label="Level"></div>
         <p id="level-title" class="level-title"></p>
         <p id="level-info" class="hint wide"></p>
+      </div>
+      <div id="daily">
+        <p id="daily-date" class="daily-date"></p>
+        <p id="daily-title" class="level-title"></p>
+        <p id="daily-info" class="hint wide"></p>
       </div>
       <div id="custom">
       <div class="setting">
@@ -96,7 +103,10 @@
       </div>
       <p class="hint wide" id="boost-text"></p>
       <p class="boosts" id="rival-boosts"></p>
-      <button id="play" class="primary" type="button">Play</button>
+      <div class="go">
+        <button id="surprise" type="button">Surprise me</button>
+        <button id="play" class="primary" type="button">Play</button>
+      </div>
     </section>
 
     <section id="paused" class="screen veil" aria-label="Paused" hidden>
@@ -125,7 +135,25 @@
       <p id="summary" class="lead"></p>
       <button id="next" class="primary" type="button" hidden>Next level</button>
       <button id="again" class="primary" type="button">Play again</button>
+      <button id="share" type="button" hidden>Share your time</button>
       <button id="home" type="button">Back to start</button>
+    </section>
+
+    <section id="stats" class="screen" aria-label="Stats" hidden>
+      <h2>Stats</h2>
+      <div class="tabs four" role="radiogroup" aria-label="Difficulty">
+        <label><input type="radio" name="stats" value="all" checked><span>All</span></label>
+        <label><input type="radio" name="stats" value="easy"><span>Easy</span></label>
+        <label><input type="radio" name="stats" value="normal"><span>Normal</span></label>
+        <label><input type="radio" name="stats" value="hard"><span>Hard</span></label>
+      </div>
+      <dl id="totals" class="totals"></dl>
+      <table class="boards">
+        <thead><tr><th>Board</th><th>Won</th><th>Streak</th><th>Standard</th><th>Extended</th></tr></thead>
+        <tbody id="boards"></tbody>
+      </table>
+      <p class="hint wide">Streak: most wins in a row. Standard and Extended: your fastest win.</p>
+      <div class="go"><button id="close-stats" class="primary" type="button">Back</button></div>
     </section>
 
     <div id="rotate" class="screen">

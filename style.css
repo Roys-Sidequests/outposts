@@ -87,20 +87,37 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 #saved-info { display: block; font-size: 13px; font-weight: 500; line-height: 1.2; }
 #continue { line-height: 1.2; }
-.tabs { display: grid; grid-template-columns: 1fr 1.4fr; padding: 4px; border-radius: 14px; background: var(--panel); }
+.tabs { display: grid; grid-template-columns: 1fr 1.25fr 1fr; padding: 4px; border-radius: 14px; background: var(--panel); }
 .tabs label { position: relative; cursor: pointer; }
 .tabs input { position: absolute; inset: 0; opacity: 0; }
 .tabs span { display: grid; place-items: center; height: 36px; border-radius: 10px; color: var(--quiet); font-weight: 600; }
 .tabs input:checked + span { background: var(--text); color: var(--ink); }
 #start { overflow-y: auto; justify-content: safe center; }
 #paused { overflow-y: auto; justify-content: safe center; }
-#play { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 0 0 6px var(--bg); } /* always in view, even if the rest has to scroll */
-#ladder, #custom { display: grid; gap: inherit; }
+.go { position: sticky; bottom: 0; flex-shrink: 0; display: flex; gap: 8px; background: var(--bg); box-shadow: 0 0 0 6px var(--bg); } /* always in view, even if the rest has to scroll */
+.go button { flex: 1; padding: 0 8px; }
+.tabs.four { grid-template-columns: repeat(4, 1fr); }
+.daily-date { font-size: 24px; font-weight: 700; line-height: 1.2; }
+#stats { justify-content: flex-start; overflow-y: auto; }
+#stats > * { flex-shrink: 0; }
+#stats.screen { padding-bottom: 0; }
+#stats .go { padding: 4px 0 max(20px, env(safe-area-inset-bottom)); }
+.totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.totals div { padding: 8px 12px; border-radius: 12px; background: var(--panel); }
+.totals dt { color: var(--quiet); font-size: 13px; }
+.totals dd { margin: 0; font-weight: 600; }
+.boards { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.boards th { color: var(--quiet); font-size: 12px; font-weight: 600; }
+.boards th, .boards td { padding: 5px 0; text-align: right; white-space: nowrap; }
+.boards th:first-child, .boards td:first-child { text-align: left; }
+.boards tr + tr td { border-top: 1px solid var(--panel); }
+.boards .new { color: var(--quiet); }
+#ladder, #custom, #daily { display: grid; gap: inherit; }
 .levels { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .levels label { position: relative; cursor: pointer; }
 .levels input { position: absolute; inset: 0; opacity: 0; }
 .levels span { display: grid; place-content: center; justify-items: center; height: 48px; border-radius: 12px; background: var(--panel); font-weight: 600; line-height: 1.15; }
-#start #levels button { grid-column: span 3; min-height: 0; padding: 0; font-size: 16px; }
+#start #levels button { min-height: 0; padding: 0; font-size: 16px; }
 .levels input:disabled + span { opacity: .4; }
 .levels input:checked + span { background: var(--text); color: var(--ink); }
 .levels i { font-style: normal; font-size: 10px; letter-spacing: 1px; height: 12px; color: var(--star); }
@@ -115,7 +132,9 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }
 .music[aria-pressed=false] { color: var(--quiet); }
-.title { display: flex; align-items: center; justify-content: space-between; }
+.title { display: flex; align-items: center; gap: 8px; }
+.title h1 { flex: 1; }
+#open-stats { display: grid; place-items: center; }
 #start .corner { width: 44px; min-height: 44px; padding: 0; }
 .setting { display: grid; grid-template-columns: 86px 1fr; align-items: center; }
 .setting.wide { grid-template-columns: 1fr; gap: 6px; }

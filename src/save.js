@@ -3,20 +3,21 @@
 // like a playable match is thrown away rather than risking a broken game.
 import { AREAS, areaOf } from './areas.js';
 import { AI_LEVELS, BOOSTS, HUMAN, KINDS, MODES, NEUTRAL, SIZES } from './config.js';
+import { dayNumber } from './daily.js';
 import { LADDER } from './ladder.js';
 import { mapById, radiusOf } from './map.js';
 import { isAlive, pathLength, STATE_VERSION } from './rules.js';
 
 const KEY = 'outposts.match';
 
-export const pack = (match, half, level = null) => JSON.stringify({ match, half, level });
+export const pack = (match, half, level = null, day = null) => JSON.stringify({ match, half, level, day });
 
-/** `level` is the ladder level being played, or null for a match of your own. Returns { match, half, level }, or null when the text is not a match that can be carried on. */
+/** `level` is the ladder level being played, `day` that of the daily challenge; both null for a match of your own. Returns { match, half, level, day }, or null when the text is not a match that can be carried on. */
 export function unpack(text) {
   try {
-    const { match, half, level } = JSON.parse(text);
+    const { match, half, level, day } = JSON.parse(text);
     upgrade(match);
-    return playable(match) ? { match, half: half === true, level: Object.hasOwn(LADDER, level - 1) ? level : null } : null;
+    return playable(match) ? { match, half: half === true, level: Object.hasOwn(LADDER, level - 1) ? level : null, day: Number.isNaN(dayNumber(day)) ? null : day } : null;
   } catch {
     return null;
   }
@@ -89,8 +90,8 @@ function playable(m) {
 }
 
 // Storage can be full or switched off (private browsing). The game must simply carry on without it.
-export function saveMatch(match, half, level) {
-  try { localStorage.setItem(KEY, pack(match, half, level)); } catch { /* no saving here */ }
+export function saveMatch(match, half, level, day) {
+  try { localStorage.setItem(KEY, pack(match, half, level, day)); } catch { /* no saving here */ }
 }
 export function loadMatch() {
   try {

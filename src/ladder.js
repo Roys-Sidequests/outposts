@@ -47,8 +47,27 @@ export const LADDER = [
   { mapId: 'west', opponents: 3, difficulty: 'hard', mode: 'standard', seed: 4810, stars: [160, 220] },
   { mapId: 'africa', opponents: 1, difficulty: 'hard', mode: 'extended', seed: 4749, stars: [230, 320] },
   { mapId: 'europe', opponents: 3, difficulty: 'hard', mode: 'extended', fog: true, seed: 1171, stars: [430, 605] },
+  // The third set, on the newest maps.
+  { mapId: 'vermont', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 6019, stars: [135, 190] },
+  { mapId: 'plains', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 6039, stars: [135, 185] },
+  { mapId: 'nile', opponents: 1, difficulty: 'easy', mode: 'standard', seed: 6059, stars: [120, 170] },
+  { mapId: 'nevada', opponents: 1, difficulty: 'easy', mode: 'extended', seed: 6119, stars: [375, 525] },
+  { mapId: 'balkans', opponents: 2, difficulty: 'easy', mode: 'standard', seed: 6082, stars: [140, 195] },
+  { mapId: 'arizona', opponents: 2, difficulty: 'easy', mode: 'standard', seed: 6062, stars: [160, 220] },
+  { mapId: 'silk', opponents: 1, difficulty: 'normal', mode: 'extended', seed: 6167, stars: [220, 310] },
+  { mapId: 'mideast', opponents: 1, difficulty: 'normal', mode: 'standard', seed: 6159, stars: [80, 110] },
+  { mapId: 'wafrica', opponents: 1, difficulty: 'normal', mode: 'standard', seed: 6130, stars: [80, 110] },
+  { mapId: 'plains', opponents: 2, difficulty: 'normal', mode: 'standard', seed: 6182, stars: [120, 170] },
+  { mapId: 'vermont', opponents: 1, difficulty: 'hard', mode: 'standard', seed: 6230, stars: [95, 130] },
+  { mapId: 'nevada', opponents: 2, difficulty: 'normal', mode: 'standard', seed: 6205, stars: [130, 180] },
+  { mapId: 'balkans', opponents: 2, difficulty: 'normal', mode: 'extended', seed: 6259, stars: [375, 525] },
+  { mapId: 'nile', opponents: 1, difficulty: 'hard', mode: 'extended', seed: 6270, stars: [275, 385] },
+  { mapId: 'mideast', opponents: 2, difficulty: 'hard', mode: 'standard', fog: true, seed: 6285, stars: [125, 175] },
+  { mapId: 'arizona', opponents: 2, difficulty: 'hard', mode: 'standard', seed: 6305, stars: [125, 175] },
+  { mapId: 'wafrica', opponents: 3, difficulty: 'normal', mode: 'standard', seed: 6321, stars: [140, 200] },
+  { mapId: 'silk', opponents: 3, difficulty: 'hard', mode: 'extended', fog: true, seed: 6342, stars: [335, 470] },
 ];
 
 // First and last level of each set. The first level of a set is always open.
 // Add new levels at the very end, so everybody keeps their stars.
-export const SETS = [[1, 25], [26, 43]];
+export const SETS = [[1, 25], [26, 43], [44, 61]];

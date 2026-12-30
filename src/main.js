@@ -1,6 +1,8 @@
 // Connects the screens, the drawing, the touch input and the match.
 import { AREAS } from './areas.js';
 import { BOOSTS, HUMAN, MODES, NEUTRAL, TICK } from './config.js';
+import { dailyOf, dayOf } from './daily.js';
+import { dailyRecord, loadHistory, remember, tally } from './history.js';
 import { createInput } from './input.js';
 import { LADDER, SETS } from './ladder.js';
 import { mapById } from './map.js';
@@ -18,9 +20,10 @@ const renderer = createRenderer(canvas);
 const sound = createSound();
 
 let match = null;
-let screen = 'start'; // 'start' | 'game' | 'paused' | 'end'
+let screen = 'start'; // 'start' | 'stats' | 'game' | 'paused' | 'end'
 let half = false;
-let level = null; // the ladder level being played, null in a match of your own
+let level = null; // the ladder level being played, or null
+let day = null; // the day whose daily challenge is being played, or null
 let aiming = false; // the Bombard button is on, waiting for a target
 let lastFrame = 0;
 let owed = 0; // time not yet simulated
@@ -69,27 +72,29 @@ function aim(value) {
 // ---------- screens ----------
 function show(name) {
   screen = name;
-  for (const id of ['start', 'paused', 'end']) $(id).hidden = id !== name;
+  for (const id of ['start', 'stats', 'paused', 'end']) $(id).hidden = id !== name;
   $('game').inert = name !== 'game';
   sound.setLively(name === 'game');
   if (name !== 'game') input.cancel();
   if (match) aim(false);
   if (name === 'start') offerResume();
   if (name === 'start') drawRivals();
-  if (name === 'paused') $('paused-title').textContent = level ? `Level ${level}, paused` : 'Paused';
+  if (name === 'paused') $('paused-title').textContent = level ? `Level ${level}, paused` : day ? 'Daily, paused' : 'Paused';
   if (name === 'paused') listBoosts($('match-boosts'), match.players.map((p) => p.boost));
 }
 
-function play(settings, ladderLevel = null) {
-  enter(newMatch(settings), false, ladderLevel);
+function play(settings, ladderLevel = null, dailyDay = null) {
+  enter(newMatch(settings), false, ladderLevel, dailyDay);
 }
 const playLevel = (number, boost) => play({ ...LADDER[number - 1], boost }, number);
+const playDaily = (which, boost) => play({ ...dailyOf(which), boost }, null, which);
 
 /** Start playing a match, new or resumed. */
-function enter(nextMatch, nextHalf, nextLevel) {
+function enter(nextMatch, nextHalf, nextLevel, nextDay) {
   clearTimeout(endTimer);
   match = nextMatch;
   level = nextLevel;
+  day = nextDay;
   renderer.reset();
   setHalf(nextHalf);
   buildPowerBar();
@@ -112,7 +117,7 @@ const SAVE_EVERY = 2; // seconds of match time
 let savedAt = 0;
 function save() {
   if (match.status !== 'playing') return;
-  saveMatch(match, half, level);
+  saveMatch(match, half, level, day);
   savedAt = match.time;
 }
 
@@ -126,19 +131,22 @@ function offerResume() {
   if (!saved) return;
   const count = saved.match.players.length - 1;
   $('saved-info').textContent = saved.level ? `Level ${saved.level}, ${clockText(saved.match.time)}` :
+    saved.day ? `Daily challenge, ${dateText(saved.day)}, ${clockText(saved.match.time)}` :
     `${mapById(saved.match.mapId).name}, ${MODES[saved.match.mode].name.toLowerCase()}, ${saved.match.fog ? 'fog, ' : ''}${saved.match.difficulty}, ${count} rival${count > 1 ? 's' : ''}, ${clockText(saved.match.time)}`;
-  $('continue').onclick = () => enter(saved.match, saved.half, saved.level);
+  $('continue').onclick = () => enter(saved.match, saved.half, saved.level, saved.day);
 }
 
 function finish() {
   clearMatch();
   $('result').textContent = match.status === 'won' ? 'You won' : 'You lost';
   const won = match.status === 'won';
+  remember(match, day);
   let summary = `Match time ${clockText(match.time)}`;
   $('stars').hidden = !(level && won);
   $('next').hidden = !(level && won && setOf(level + 1) === setOf(level));
   $('again').classList.toggle('primary', $('next').hidden);
-  $('again').textContent = level ? 'Try again' : 'Play again';
+  $('again').textContent = level || day ? 'Try again' : 'Play again';
+  $('share').hidden = !(day && won);
   if (level && won) {
     const stars = recordWin(level, match.time);
     const [three, two] = LADDER[level - 1].stars;
@@ -149,18 +157,46 @@ function finish() {
     pickedLevel = nextLevel(loadStars(), setOf(level));
   }
   if (level) $('result').textContent = `Level ${level} ${won ? 'won' : 'lost'}`;
+  if (day) {
+    $('result').textContent = `Daily ${won ? 'won' : 'lost'}`;
+    const { best, streak } = dailyRecord(loadHistory(), day);
+    if (won) {
+      summary += best < Math.round(match.time * 10) / 10 ? `. Your best is ${clockText(best)}.` : '. Your best so far.';
+      if (streak > 1) summary += ` Won ${streak} days in a row!`;
+    }
+  }
   $('summary').textContent = summary;
   // Leave a moment to see the last capture.
   endTimer = setTimeout(() => show('end'), 900);
 }
 
 // Restart and Play again repeat the match on screen, whatever is picked on the start screen.
-const sameAgain = () => (level ? playLevel(level, match.players[HUMAN].boost) : play({ mapId: match.mapId, mode: match.mode, fog: match.fog, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty }));
+const sameAgain = () => (level ? playLevel(level, match.players[HUMAN].boost) : day ? playDaily(day, match.players[HUMAN].boost) : play({ mapId: match.mapId, mode: match.mode, fog: match.fog, boost: match.players[HUMAN].boost, rivalBoosts: match.players.slice(1).map((p) => p.boost), opponents: match.players.length - 1, difficulty: match.difficulty }));
 $('next').onclick = () => playLevel(level + 1, match.players[HUMAN].boost);
 $('play').onclick = () => {
   const settings = readSettings();
   if (settings.tab === 'ladder') playLevel(pickedLevel, settings.boost);
+  else if (settings.tab === 'daily') playDaily(shownDay, settings.boost);
   else play({ ...settings, rivalBoosts: nextBoosts });
+};
+// A quick match somewhere else than last time, at the difficulty and with the boost you picked.
+$('surprise').onclick = () => {
+  const { difficulty, boost, mapId } = readSettings();
+  const others = MAPS.filter((m) => m.id !== mapId && m.id !== lastSurprise);
+  lastSurprise = others[Math.floor(Math.random() * others.length)].id;
+  play({ mapId: lastSurprise, opponents: 1 + Math.floor(Math.random() * 3), difficulty, boost });
+};
+let lastSurprise = null;
+$('share').onclick = async () => {
+  const text = `Outposts daily challenge, ${dateText(day)}: won in ${clockText(match.time)}. Can you beat it? ${location.origin}${location.pathname}`;
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      $('share').textContent = 'Copied';
+      setTimeout(() => { $('share').textContent = 'Share your time'; }, 1500);
+    }
+  } catch { /* called off */ }
 };
 $('again').onclick = sameAgain;
 $('restart').onclick = sameAgain;
@@ -178,23 +214,36 @@ function setHalf(value) {
 
 // ---------- ladder ----------
 let pickedLevel = nextLevel(loadStars());
-/** Show the ladder or the settings of your own match, whichever is picked. */
+const describe = ({ mapId, opponents, difficulty, mode, fog }) =>
+  `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}${fog ? ', fog' : ''}`;
+
+/** Show the ladder, the daily challenge or the settings of your own match, whichever is picked. */
 function showChoice() {
-  const ladder = chosen('tab').value === 'ladder';
-  $('ladder').hidden = !ladder;
-  $('custom').hidden = ladder;
-  $('howto').hidden = !ladder || hasSaved || loadStars().some((n) => n > 0); // only until you know how it works
-  $('play').textContent = ladder ? `Play level ${pickedLevel}` : hasSaved ? 'New match' : 'Play';
-  if (!ladder) return;
+  const tab = chosen('tab').value;
+  for (const id of ['ladder', 'daily', 'custom']) $(id).hidden = id !== tab;
+  $('surprise').hidden = tab !== 'custom';
+  $('howto').hidden = tab !== 'ladder' || hasSaved || loadStars().some((n) => n > 0); // only until you know how it works
+  $('play').textContent = tab === 'ladder' ? `Play level ${pickedLevel}` : tab === 'daily' ? 'Play the daily' : hasSaved ? 'New match' : 'Play';
+  if (tab === 'ladder') showLadder();
+  if (tab === 'daily') showDaily();
+}
+
+function showLadder() {
   const stars = loadStars();
   const set = setOf(pickedLevel);
   const [first, last] = SETS[set];
-  const other = SETS[1 - set];
-  const turn = Object.assign(document.createElement('button'), {
-    type: 'button', textContent: set ? `‹ ${other.join('–')}` : `${other.join('–')} ›`,
-    onclick() { pickedLevel = nextLevel(loadStars(), 1 - set); showChoice(); showRivals(); },
+  // The last row has room for three more: a button to each neighbouring set.
+  const turns = [set - 1, set + 1].filter((other) => SETS[other]).map((other, _, all) => {
+    const text = SETS[other].join('–');
+    const back = other < set;
+    const button = Object.assign(document.createElement('button'), {
+      type: 'button', textContent: !back ? `${text} ›` : all.length > 1 ? '‹' : `‹ ${text}`,
+      onclick() { pickedLevel = nextLevel(loadStars(), other); showChoice(); showRivals(); },
+    });
+    button.style.gridColumn = `span ${all.length === 1 ? 3 : back ? 1 : 2}`;
+    button.setAttribute('aria-label', `Show levels ${SETS[other].join(' to ')}`);
+    return button;
   });
-  turn.setAttribute('aria-label', `Show levels ${other.join(' to ')}`);
   $('levels').replaceChildren(...LADDER.slice(first - 1, last).map((_, k) => {
     const number = first + k;
     const i = number - 1;
@@ -208,12 +257,52 @@ function showChoice() {
     face.append(String(number), row);
     label.append(radio, face);
     return label;
-  }), turn);
-  const { mapId, opponents, difficulty, mode, fog, stars: [three, two] } = LADDER[pickedLevel - 1];
-  $('level-title').textContent =
-    `${mapById(mapId).name}, ${opponents} ${difficulty} rival${opponents > 1 ? 's' : ''}${mode === 'extended' ? ', extended' : ''}${fog ? ', fog' : ''}`;
+  }), ...turns);
+  const { stars: [three, two] } = LADDER[pickedLevel - 1];
+  $('level-title').textContent = describe(LADDER[pickedLevel - 1]);
   $('level-info').textContent = `3 stars: win within ${clockText(three)}. 2 stars: ${clockText(two)}.`;
 }
+// ---------- daily challenge ----------
+let shownDay = dayOf(new Date());
+const dateText = (which, long = false) => new Date(`${which}T12:00:00`).toLocaleDateString('en-US', long ? { weekday: 'long', month: 'long', day: 'numeric' } : { month: 'short', day: 'numeric' });
+function showDaily() {
+  shownDay = dayOf(new Date());
+  $('daily-date').textContent = dateText(shownDay, true);
+  $('daily-title').textContent = describe(dailyOf(shownDay));
+  const { best, streak } = dailyRecord(loadHistory(), shownDay);
+  $('daily-info').textContent = (best === null ? 'Not won yet today. ' : `Won in ${clockText(best)}. Try to beat it! `) +
+    (streak ? `${streak} day${streak > 1 ? 's' : ''} in a row.` : 'The same match for everyone, a new one every day.');
+}
+
+// ---------- stats ----------
+function showStats() {
+  const picked = chosen('stats').value;
+  const all = loadHistory();
+  const entries = all.filter((e) => picked === 'all' || e[1] === picked);
+  const sum = tally(entries);
+  const daily = dailyRecord(all, dayOf(new Date()));
+  const stars = loadStars().reduce((a, b) => a + b, 0);
+  const rows = [['Matches won', `${sum.won} of ${sum.played}`], ['Wins in a row', `${sum.streak}, best ${sum.longest}`]];
+  if (picked === 'all') rows.push(['Ladder stars', `${stars} of ${LADDER.length * 3}`], ['Daily in a row', `${daily.streak}, best ${daily.longest}`]);
+  $('totals').replaceChildren(...rows.map(([name, value]) => {
+    const box = document.createElement('div');
+    box.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
+    return box;
+  }));
+  const time = (t) => (t === null ? '–' : clockText(t));
+  $('boards').replaceChildren(...MAPS.map(({ id, name }) => {
+    const { played, won, longest, best } = tally(entries.filter((e) => e[0] === id));
+    const row = document.createElement('tr');
+    row.classList.toggle('new', !played);
+    row.append(...[name, played ? `${won}/${played}` : '–', played ? longest : '–', time(best.standard), time(best.extended)]
+      .map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+    return row;
+  }));
+}
+$('open-stats').onclick = () => { showStats(); show('stats'); $('stats').scrollTop = 0; };
+$('close-stats').onclick = () => show('start');
+for (const pick of document.querySelectorAll('input[name=stats]')) pick.onchange = showStats;
+
 $('levels').onchange = (e) => { pickedLevel = Number(e.target.value); showChoice(); showRivals(); };
 for (const tab of document.querySelectorAll('input[name=tab]')) tab.onchange = () => { showChoice(); showRivals(); };
 
@@ -225,8 +314,9 @@ function drawRivals() {
   showRivals();
 }
 function showRivals() {
-  const { opponents, seed } = LADDER[pickedLevel - 1];
-  listBoosts($('rival-boosts'), [null, ...(chosen('tab').value === 'ladder' ? drawBoosts(opponents, seed) : nextBoosts)]);
+  const tab = chosen('tab').value;
+  const fixed = tab === 'ladder' ? LADDER[pickedLevel - 1] : tab === 'daily' ? dailyOf(shownDay) : null;
+  listBoosts($('rival-boosts'), [null, ...(fixed ? drawBoosts(fixed.opponents, fixed.seed) : nextBoosts)]);
 }
 /** One colored dot and name per player; null leaves a player out. */
 function listBoosts(box, boosts) {
@@ -300,7 +390,7 @@ function restoreSettings() {
   pick('opponents', saved.opponents, '1');
   pick('difficulty', saved.difficulty, 'easy');
   pick('tab', saved.tab, 'ladder');
-  pickedLevel = nextLevel(loadStars(), saved.set === 1 ? 1 : 0);
+  pickedLevel = nextLevel(loadStars(), SETS[saved.set] ? saved.set : 0);
   pick('mode', saved.mode, 'standard');
   pick('fog', saved.fog ? 'on' : 'off', 'off');
   pick('boost', saved.boost, 'nolimit');
@@ -351,7 +441,10 @@ function frame(now) {
   renderer.draw(match, input.current(), half, screen === 'paused' ? 0 : dt);
 }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+  else if (screen === 'start') { showChoice(); showRivals(); } // it may be another day by now
+});
 window.addEventListener('pagehide', pause);
 matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)')
   .addEventListener('change', (e) => { if (e.matches) pause(); });
