@@ -398,7 +398,7 @@ function restoreSettings() {
   explain();
 }
 
-// ---------- top bar ----------
+// ---------- troop bar and clock ----------
 const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function buildPowerBar() {
   $('power').replaceChildren(...[...PLAYER_COLORS.slice(0, match.players.length), NEUTRAL_COLOR].map((color) => {

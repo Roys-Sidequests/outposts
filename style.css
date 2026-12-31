@@ -27,13 +27,15 @@ html, body {
 body { position: fixed; inset: 0; }
 #app { position: relative; height: 100%; max-width: 480px; margin: 0 auto; }
 
+/* iPhones blur whatever is right below the status bar, so nothing goes there: the bar and clock sit at the bottom. */
 #game {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: max(10px, env(safe-area-inset-top) + 8px) 0 max(12px, env(safe-area-inset-bottom));
+  --clear: max(10px, min(env(safe-area-inset-top) * 2, env(safe-area-inset-top) + 32px));
+  padding: var(--clear) 0 max(12px, env(safe-area-inset-bottom));
 }
-.top { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 18px; }
+.status { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 18px; }
 .power { flex: 1; display: flex; height: 12px; border-radius: 4px; overflow: hidden; }
 .power i { flex: none; }
 .clock { min-width: 2.6em; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -84,7 +86,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .bombard { display: flex; align-items: center; gap: 6px; padding: 0 14px; }
 .bombard[aria-pressed=true] { background: var(--text); color: var(--ink); }
 .bombard:disabled { opacity: .4; }
-.tip { position: absolute; left: 50%; bottom: calc(84px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.tip { position: absolute; left: 50%; bottom: calc(112px + max(12px, env(safe-area-inset-bottom))); transform: translateX(-50%); padding: 7px 14px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 #saved-info { display: block; font-size: 13px; font-weight: 500; line-height: 1.2; }
 #continue { line-height: 1.2; }
 .tabs { display: grid; grid-template-columns: 1fr 1.25fr 1fr; padding: 4px; border-radius: 14px; background: var(--panel); }
@@ -127,7 +129,7 @@ h2 { font-size: 34px; line-height: 1.15; font-weight: 700; }
 .stars { font-size: 44px; line-height: 1; letter-spacing: 6px; color: var(--star); }
 .stars b { color: var(--line); font-weight: inherit; }
 .help { margin: 0; padding-left: 18px; color: var(--quiet); font-size: 15px; line-height: 1.35; display: grid; gap: 4px; }
-.tip.news { bottom: auto; top: calc(max(10px, env(safe-area-inset-top) + 8px) + 34px); }
+.tip.news { bottom: auto; top: calc(var(--clear) + 6px); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .music { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .music[aria-pressed=true] .off { display: none; }

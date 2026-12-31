@@ -18,12 +18,12 @@
 <body>
   <main id="app">
     <section id="game" aria-label="Match" inert>
-      <header class="top">
-        <div id="power" class="power" aria-hidden="true"></div>
-        <span id="clock" class="clock">0:00</span>
-      </header>
       <canvas id="board" aria-label="Map"></canvas>
       <p id="tip" class="tip" role="status" hidden></p>
+      <div class="status">
+        <div id="power" class="power" aria-hidden="true"></div>
+        <span id="clock" class="clock">0:00</span>
+      </div>
       <footer class="bottom">
         <button id="amount" class="amount" type="button" aria-label="Troops to send: all">
           <span data-amount="half">Half</span><span data-amount="all">All</span>
